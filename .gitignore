@@ -1,0 +1,9 @@
+.gradle/
+.toolchain/
+**/build/
+local.properties
+*.jks
+*.keystore
+.idea/
+captures/
+release/*-source.zip

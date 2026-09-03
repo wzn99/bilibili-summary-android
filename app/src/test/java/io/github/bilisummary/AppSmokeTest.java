@@ -1,0 +1,138 @@
+package io.github.bilisummary;
+
+import static org.junit.Assert.*;
+
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Intent;
+import android.os.Looper;
+import android.view.*;
+import android.widget.*;
+
+import org.junit.*;
+import org.junit.runner.RunWith;
+import org.robolectric.*;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowAlertDialog;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 28)
+public class AppSmokeTest {
+    @Test
+    public void guestCanOpenHomeWithoutLoginOrKeys() {
+        try (ActivityController<MainActivity> controller =
+                Robolectric.buildActivity(MainActivity.class).setup()) {
+            assertNotNull(find(controller.get().getWindow().getDecorView(), "开始总结  →"));
+            assertNotNull(find(controller.get().getWindow().getDecorView(), "免登录使用"));
+            assertFalse(((BiliApp) controller.get().getApplication()).running);
+        }
+    }
+
+    @Test
+    public void shareIntentPrefillsInputWithoutStartingPaidTask() {
+        Intent intent =
+                new Intent(Intent.ACTION_SEND)
+                        .putExtra(
+                                Intent.EXTRA_TEXT,
+                                "https://www.bilibili.com/video/BV1xx411c7mD/?p=2");
+        try (ActivityController<MainActivity> controller =
+                Robolectric.buildActivity(MainActivity.class, intent).setup()) {
+            BiliApp app = (BiliApp) controller.get().getApplication();
+            assertTrue(app.input.contains("p=2"));
+            assertFalse(app.running);
+        }
+    }
+
+    @Test
+    public void settingsAndGuestWatchLaterAreReachable() {
+        try (ActivityController<MainActivity> controller =
+                Robolectric.buildActivity(MainActivity.class).setup()) {
+            View root = controller.get().getWindow().getDecorView();
+            findDescription(root, "设置").performClick();
+            assertNotNull(find(controller.get().getWindow().getDecorView(), "保存设置"));
+            assertNotNull(find(controller.get().getWindow().getDecorView(), "API Key（无需密钥的服务可留空）"));
+            findDescription(controller.get().getWindow().getDecorView(), "稍后再看").performClick();
+            assertNotNull(find(controller.get().getWindow().getDecorView(), "前往 B 站登录"));
+        }
+    }
+
+    @Test
+    public void bottomNavigationLabelIsCenteredBelowItsIcon() {
+        try (ActivityController<MainActivity> controller =
+                Robolectric.buildActivity(MainActivity.class).setup()) {
+            View tab = findDescription(controller.get().getWindow().getDecorView(), "设置");
+            assertTrue(tab instanceof LinearLayout);
+            LinearLayout item = (LinearLayout) tab;
+            assertEquals(LinearLayout.VERTICAL, item.getOrientation());
+            View label = find(item, "设置");
+            assertTrue(label instanceof TextView);
+            assertEquals(Gravity.CENTER, ((TextView) label).getGravity());
+            assertEquals(
+                    Gravity.CENTER_HORIZONTAL,
+                    ((LinearLayout.LayoutParams) label.getLayoutParams()).gravity);
+        }
+    }
+
+    @Test
+    public void inputSurvivesActivityRecreation() {
+        try (ActivityController<MainActivity> controller =
+                Robolectric.buildActivity(MainActivity.class).setup()) {
+            BiliApp app = (BiliApp) controller.get().getApplication();
+            app.input = "BV1xx411c7mD";
+            controller.recreate();
+            assertEquals("BV1xx411c7mD", ((BiliApp) controller.get().getApplication()).input);
+        }
+    }
+
+    @Test
+    public void foregroundClipboardPromptsAndDeclineDoesNotStartTask() {
+        ClipboardManager clipboard =
+                (ClipboardManager)
+                        RuntimeEnvironment.getApplication()
+                                .getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+        clipboard.setPrimaryClip(ClipData.newPlainText("video", "BV1xx411c7mD"));
+        try (ActivityController<MainActivity> controller =
+                Robolectric.buildActivity(MainActivity.class)
+                        .setup()
+                        .visible()
+                        .windowFocusChanged(true)) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+            assertNotNull(dialog);
+            assertTrue(dialog.isShowing());
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+            assertFalse(((BiliApp) controller.get().getApplication()).running);
+            assertEquals(
+                    "BV1xx411c7mD", ((BiliApp) controller.get().getApplication()).lastClipboard);
+        }
+    }
+
+    private static View find(View root, String text) {
+        if (root instanceof TextView && text.contentEquals(((TextView) root).getText()))
+            return root;
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View result = find(group.getChildAt(i), text);
+                if (result != null) return result;
+            }
+        }
+        return null;
+    }
+
+    private static View findDescription(View root, String text) {
+        if (text.contentEquals(
+                root.getContentDescription() == null ? "" : root.getContentDescription()))
+            return root;
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View result = findDescription(group.getChildAt(i), text);
+                if (result != null) return result;
+            }
+        }
+        return null;
+    }
+}

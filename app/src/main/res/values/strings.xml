@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">B站总结</string>
+    <string name="summarize_selected">总结已选（%1$d）</string>
+    <string name="clipboard_detection">进入应用时检测剪贴板中的 BV 号</string>
+</resources>

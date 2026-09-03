@@ -1,0 +1,75 @@
+# B站总结 Android
+
+**[下载最新版 APK](release/bili-summary-1.0.0-debug.apk)**（Android 8.0 及以上，当前为开发测试签名）
+
+独立原生 Android 应用，参考旁边 `bilibili-summary-assistant` 浏览器插件 0.24.8 的总结、配置、字幕优先和音频回退逻辑。最低 Android 8.0（API 26），目标 Android 15（API 35）。原插件文件未改动。
+
+## 使用
+
+1. 安装 `release/bili-summary-1.0.0-debug.apk`。这是开发测试签名的安装包。
+2. 打开「设置」，填写自己的总结服务 Base URL、模型名称、API Key，并勾选允许将内容发送给所配置服务。也可导入原插件导出的 `bsa-settings.json`。
+3. 在「总结」粘贴 BV 号或 B 站分享链接，点击「开始总结」。支持完整链接、`b23.tv` 短链、分 P 链接中的 `?p=2`，以及系统「分享 → B站总结」。
+4. 返回应用时，如果剪贴板中有未提示过的 BV，会弹窗询问是否总结；取消后本次进程内不会重复提示相同 BV。可以在设置关闭检测。
+5. 要读取「稍后再看」，进入该页面并前往 B 站官方网页登录，完成后点击「已完成登录，返回应用」。可多选顺序总结，也可单独选择分 P；多选默认各视频的 P1。
+
+游客入口不会强制登录。公开元信息、可匿名读取的字幕和音频可直接使用；B 站要求登录、权限不足、限流或视频被删除时会返回对应提示。免登录不等于免 API Key 或免第三方服务费用，也不能保证所有视频均可匿名总结。
+
+## 功能
+
+- 字幕优先；无字幕时解析 B 站音频并调用转写服务。
+- OpenAI Chat Completions 兼容总结接口，流式生成概览，最终呈现章节、时间点和亮点原话。
+- 模型只能引用真实输入锚点；未知章节锚点、不完整 JSON、截断响应会报错，不制造跳转时间。
+- 音频支持 OpenAI 兼容上传（multipart）、OpenRouter Base64 JSON，以及 DashScope 异步 Filetrans。
+- 系统 MediaExtractor / MediaCodec 解码为单声道 16 kHz WAV，流式切片处理，保留每片起始时间偏移。
+- 有字幕时只需总结服务；无字幕时需要另配转写服务。
+- 本地最多保存 100 条总结，支持多关键词 AND 搜索、删除、分享 Markdown 和继续提问。每个视频保留最近 20 组问答。
+- 进入后台、取消任务或切换任务时取消网络调用；页面只接收当前任务结果。横竖屏切换保留正在进行的总结任务。
+- 原插件配置导入；普通配置导出不包含密钥与 Cookie。
+
+## 与插件的对应关系
+
+| 原插件 | Android 实现 |
+| --- | --- |
+| `DEFAULT_SETTINGS` / `normalizeSettings()` | `core/Settings.java`，唯一的配置读取与归一化边界 |
+| `background.js` 总结、SSE | `core/LlmClient.java`、`core/Summary.java` |
+| `content.js` 字幕与时间锚点 | `core/BiliApi.java`、`core/Transcript.java` |
+| `audio-utils.js`、`offscreen.js` | `AudioDecoder.java`、`core/PcmResampler.java` |
+| 两种转写服务 | `Transcriber.java` |
+| 本地存储、100 条缓存 | `Store.java`（Android Keystore + 私有文件 + AtomicFile） |
+| 流式任务断开即取消 | `core/TaskToken.java` + `BiliApp.java` |
+
+保留的配置范围：分片 60–3600 秒（实际最多 540）；请求超时 30–3600 秒；轮询间隔 1–60 秒；轮询总超时 30–7200 秒；文本至少 120000 字符。Android 端另设 2000000 字符上限以限制内存；超出输入在完整行处截断并明确标注。
+
+Android 不需要浏览器的可选主机权限和 offscreen 文档。音频改用原生 WAV 而非插件中的 MP3，每片最多约 16.5 MiB，低于插件的约 20 MiB 分片阈值。服务地址要求 HTTPS；默认关闭第三方数据同意，需用户开启。不会把 Cookie 发给模型或 CDN，也不把模型密钥发给 B 站；不自动跨站跟随携带凭据的重定向。
+
+## 构建
+
+使用 JDK 17、Android SDK 35 / Build Tools 35.0.0、Gradle 8.11.1、AGP 8.9.2。项目不依赖 Android Studio，可直接用 Android Studio 打开此目录。
+
+```powershell
+# 已配置 JAVA_HOME 和 ANDROID_HOME 时
+.\gradlew.bat assembleDebug testDebugUnitTest lintDebug
+
+# 本机项目内已有 .toolchain 时自动使用它，成功后复制 APK 到 release/
+powershell -ExecutionPolicy Bypass -File scripts/build.ps1
+```
+
+macOS / Linux 使用 `sh ./gradlew assembleDebug testDebugUnitTest lintDebug`。第一次构建需要联网下载 Gradle/Maven 依赖；`.toolchain`、SDK、JDK、构建缓存、签名密钥不会包含在源码交付包内。正式分发应使用你自己的 release 签名，不应以测试签名上架。
+
+## 验证
+
+- `CoreTest`：BV 边界、服务 URL/配置钳制、密钥排除、转写偏移、真实锚点、SSE 异常与取消、重采样时长等。
+- `AppSmokeTest`：无登录启动、分享预填、设置和游客入口、Activity 重建、剪贴板确认与取消。
+- Android Lint 检查最低 API 兼容性与资源配置。
+- 手工真机验收流程见 `docs/acceptance.md`。实际验证结果见 `docs/verification.md`。
+
+## 边界
+
+- 总结任务在前台运行；离开应用会停止本地请求，已提交的 DashScope 云端任务可能继续执行。
+- Web 登录、验证码和站内非公开接口可能随 B 站更新而变化。已失效的登录需要在应用中重新登录，目前不自动刷新 Cookie。
+- DashScope 由云端读取 CDN 地址，可能被 CDN 拒绝；可改用本机下载后上传的兼容模式。
+- 多段 `durl` 视频流目前提示无法完整提取，不把第一段冒充整片；MediaCodec 能力因设备及音频编码而异。
+- 不提供自己的模型服务，不绕过付费、会员或访问权限。模型结果仍可能存在内容误差。
+- 本版本没有后台长期下载、字幕语言选择、插件的 AI 历史语义搜索或自动 Cookie 刷新。
+
+开发参考：[AGP 8.9 的官方工具链要求](https://developer.android.com/build/releases/agp-8-9-0-release-notes)、[Android 剪贴板行为](https://developer.android.com/develop/ui/views/touch-and-input/copy-paste)、[Robolectric 兼容范围](https://robolectric.org/compatibility_table/)。

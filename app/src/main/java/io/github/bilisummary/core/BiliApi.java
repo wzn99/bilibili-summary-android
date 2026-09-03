@@ -1,0 +1,207 @@
+package io.github.bilisummary.core;
+
+import okhttp3.*;
+
+import org.json.*;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.*;
+
+public final class BiliApi {
+    private final Net net;
+    private final String cookie;
+
+    public BiliApi(Net net, String cookie) {
+        this.net = net;
+        this.cookie = cookie;
+    }
+
+    private JSONObject request(String path, TaskToken t) throws Exception {
+        Request.Builder b =
+                Net.request("https://api.bilibili.com" + path)
+                        .header("Referer", "https://www.bilibili.com/");
+        if (!cookie.trim().isEmpty()) b.header("Cookie", cookie);
+        return net.json(b.build(), t);
+    }
+
+    private JSONObject data(JSONObject r) throws Exception {
+        int code = r.optInt("code", -1);
+        if (code != 0) {
+            if (code == -101) throw new IOException("B 站登录已失效，请重新登录。");
+            if (code == -404 || code == 62002) throw new IOException("视频不存在、已删除或不可见。");
+            if (code == -352 || code == -412 || code == -403)
+                throw new IOException("B 站暂时限制了访问，请稍后重试或登录后再试（" + code + "）。");
+            throw new IOException("B 站接口返回错误（" + code + "）：" + r.optString("message", "请稍后重试"));
+        }
+        JSONObject d = r.optJSONObject("data");
+        if (d == null) throw new IOException("B 站返回了空数据。");
+        return d;
+    }
+
+    public Video video(String input, TaskToken t) throws Exception {
+        String id = VideoInput.bvid(input), resolved = input;
+        if (id.isEmpty() && !VideoInput.shortUrl(input).isEmpty()) {
+            resolved = net.resolveShort(VideoInput.shortUrl(input), t);
+            id = VideoInput.bvid(resolved);
+        }
+        if (id.isEmpty()) throw new IllegalArgumentException("请输入有效 BV 号或 B 站分享链接。");
+        Video v = Video.from(data(request("/x/web-interface/view?bvid=" + id, t)));
+        v.selectPage(VideoInput.page(resolved));
+        return v;
+    }
+
+    public String profile(TaskToken t) throws Exception {
+        return data(request("/x/web-interface/nav", t)).optString("uname", "B站用户");
+    }
+
+    public List<Video> watchLater(TaskToken t) throws Exception {
+        JSONObject d = data(request("/x/v2/history/toview?ps=1000", t));
+        List<Video> result = new ArrayList<>();
+        JSONArray list = d.optJSONArray("list");
+        if (list != null)
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject j = list.optJSONObject(i);
+                if (j != null && !j.optString("bvid").trim().isEmpty()) result.add(Video.from(j));
+            }
+        return result;
+    }
+
+    public Transcript subtitles(Video v, TaskToken t) throws Exception {
+        JSONObject d;
+        JSONObject r = request("/x/player/wbi/v2?bvid=" + v.bvid + "&cid=" + v.cid, t);
+        if (r.optInt("code") != 0) {
+            JSONObject nav = request("/x/web-interface/nav", t).optJSONObject("data");
+            JSONObject img = nav == null ? null : nav.optJSONObject("wbi_img");
+            if (img != null)
+                r =
+                        request(
+                                "/x/player/wbi/v2?"
+                                        + wbi(
+                                                v.bvid,
+                                                v.cid,
+                                                img,
+                                                System.currentTimeMillis() / 1000),
+                                t);
+            if (r.optInt("code") != 0)
+                r = request("/x/player/v2?bvid=" + v.bvid + "&cid=" + v.cid, t);
+        }
+        d = data(r);
+        JSONObject sub = d.optJSONObject("subtitle");
+        JSONArray a = sub == null ? null : sub.optJSONArray("subtitles");
+        if (a == null || a.length() == 0) return new Transcript();
+        List<JSONObject> choices = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++)
+            if (a.optJSONObject(i) != null) choices.add(a.getJSONObject(i));
+        choices.sort(
+                Comparator.comparingInt(
+                        j ->
+                                j.optString("lan").startsWith("zh")
+                                        ? 0
+                                        : j.optString("lan").contains("zh") ? 1 : 2));
+        Exception error = null;
+        for (JSONObject subItem : choices) {
+            String url = subItem.optString("subtitle_url");
+            if (url.startsWith("//")) url = "https:" + url;
+            if (!allowedMedia(url)) continue;
+            try {
+                Transcript transcript = Transcript.subtitles(net.get(url, t));
+                if (!transcript.lines.isEmpty()) return transcript;
+            } catch (Exception e) {
+                t.check();
+                error = e;
+            }
+        }
+        if (error != null) throw new IOException("字幕下载失败，请稍后重试。", error);
+        return new Transcript();
+    }
+
+    public List<String> audio(Video v, TaskToken t) throws Exception {
+        JSONObject d =
+                data(
+                        request(
+                                "/x/player/playurl?fnval=4048&fourk=1&qn=80&bvid="
+                                        + v.bvid
+                                        + "&cid="
+                                        + v.cid,
+                                t));
+        LinkedHashSet<String> urls = new LinkedHashSet<>();
+        JSONObject dash = d.optJSONObject("dash");
+        JSONArray audio = dash == null ? null : dash.optJSONArray("audio");
+        if (audio != null)
+            for (int i = 0; i < audio.length(); i++) {
+                JSONObject item = audio.optJSONObject(i);
+                if (item == null) continue;
+                addUrl(urls, item.optString("baseUrl", item.optString("base_url")));
+                JSONArray backup = item.optJSONArray("backupUrl");
+                if (backup == null) backup = item.optJSONArray("backup_url");
+                if (backup != null)
+                    for (int k = 0; k < backup.length(); k++) addUrl(urls, backup.optString(k));
+            }
+        // Progressive MP4/FLV streams are decoded by MediaExtractor as a fallback.
+        JSONArray durl = d.optJSONArray("durl");
+        // Multiple durl entries are consecutive media segments, NOT backup URLs.
+        // Never silently summarize only the first segment of such a video.
+        if (urls.isEmpty() && durl != null && durl.length() > 1)
+            throw new IOException("该视频只提供多段视频流，暂无法完整提取音频。请尝试登录或选择独立分 P。");
+        if (durl != null && durl.length() == 1)
+            for (int i = 0; i < durl.length(); i++)
+                if (durl.optJSONObject(i) != null)
+                    addUrl(urls, durl.getJSONObject(i).optString("url"));
+        List<String> result = new ArrayList<>(urls);
+        result.sort(Comparator.comparingInt(BiliApi::rank));
+        if (result.isEmpty()) throw new IOException("没有可读取的音频。该视频可能需要登录或访问权限，请登录后重试。");
+        return result;
+    }
+
+    private static void addUrl(Set<String> urls, String url) {
+        if (url.startsWith("http://")) url = "https://" + url.substring(7);
+        if (allowedMedia(url)) urls.add(url);
+    }
+
+    public static boolean allowedMedia(String url) {
+        try {
+            HttpUrl u = HttpUrl.get(url);
+            return u.isHttps()
+                    && Arrays.asList(
+                                    "bilivideo.com",
+                                    "bilivideo.cn",
+                                    "hdslb.com",
+                                    "akamaized.net",
+                                    "bilibili.com")
+                            .stream()
+                            .anyMatch(d -> Net.host(u.host(), d));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static int rank(String url) {
+        HttpUrl u = HttpUrl.get(url);
+        return Net.host(u.host(), "bilivideo.com") && u.port() == 443 ? 0 : u.port() == 443 ? 1 : 2;
+    }
+
+    static String wbi(String bvid, long cid, JSONObject img, long now) throws Exception {
+        String raw = filename(img.getString("img_url")) + filename(img.getString("sub_url"));
+        int[] table = {
+            46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, 27, 43, 5, 49, 33, 9, 42,
+            19, 29, 28, 14, 39, 12, 38, 41, 13, 37, 48, 7, 16, 24, 55, 40, 61, 26, 17, 0, 1, 60, 51,
+            30, 4, 22, 25, 54, 21, 56, 59, 6, 63, 57, 62, 11, 36, 20, 34, 44, 52
+        };
+        StringBuilder key = new StringBuilder();
+        for (int i = 0; i < 32; i++) key.append(raw.charAt(table[i]));
+        String query = "bvid=" + bvid + "&cid=" + cid + "&wts=" + now;
+        byte[] digest =
+                MessageDigest.getInstance("MD5")
+                        .digest((query + key).getBytes(StandardCharsets.UTF_8));
+        StringBuilder hex = new StringBuilder();
+        for (byte b : digest) hex.append(String.format(Locale.ROOT, "%02x", b));
+        return query + "&w_rid=" + hex;
+    }
+
+    private static String filename(String url) {
+        String p = HttpUrl.get(url).encodedPath();
+        return p.substring(p.lastIndexOf('/') + 1, p.lastIndexOf('.'));
+    }
+}
