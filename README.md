@@ -1,6 +1,6 @@
 # B站总结 Android
 
-**[下载最新版 APK](https://github.com/wzn99/-bilibili-summary-android/raw/refs/heads/main/release/bili-summary-latest-debug.apk)**（1.0.1，Android 8.0 及以上，当前为开发测试签名）
+**[下载最新版 APK](https://github.com/wzn99/bilibili-summary-android/raw/refs/heads/main/release/bili-summary-latest-debug.apk)**（1.0.1，Android 8.0 及以上，当前为开发测试签名）
 
 1.0.1 修复「回到这一刻」和章节跳转：链接同时携带网页的秒数 `t` 与客户端的毫秒进度 `start_progress`。旧历史记录无需重新总结即可使用修复后的链接。
 
