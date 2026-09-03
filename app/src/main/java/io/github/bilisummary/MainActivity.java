@@ -874,7 +874,7 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
         body.addView(
                 text(
                         this,
-                        "B站总结 1.0.0  ·  Android 8.0+\n"
+                        "B站总结 1.0.1  ·  Android 8.0+\n"
                                 + "基于 B站视频总结助手 0.24.8 的核心流程开发。\n"
                                 + "总结时请保持应用在前台；离开应用会取消本地任务。",
                         12,

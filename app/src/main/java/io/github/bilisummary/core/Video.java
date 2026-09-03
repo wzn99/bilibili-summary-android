@@ -17,12 +17,17 @@ public final class Video {
     }
 
     public String url(int seconds) {
+        long positionSeconds = Math.max(0L, seconds);
+        // The Android client reads start_progress in milliseconds. Keep t (seconds)
+        // for web players; t alone is ignored when the HTTPS link opens in the app.
         return "https://www.bilibili.com/video/"
                 + bvid
                 + "/?p="
                 + page
                 + "&t="
-                + Math.max(0, seconds);
+                + positionSeconds
+                + "&start_progress="
+                + positionSeconds * 1000L;
     }
 
     public static Video from(JSONObject j) {

@@ -6,13 +6,14 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| `assembleDebug` | 成功，生成 1.0.0 测试签名 APK |
-| `testDebugUnitTest` | 36 项通过，0 失败、0 跳过 |
-| `CoreTest` | 30 项：配置、URL、密钥导出排除、BV、分 P、锚点、转写时间偏移、SSE、取消、重采样 |
-| `AppSmokeTest` | 6 项：游客启动、分享链接预填、设置及游客列表入口、Activity 重建、前台剪贴板弹窗及取消 |
+| `assembleDebug` | 成功，生成 1.0.1 测试签名 APK |
+| `testDebugUnitTest` | 39 项通过，0 失败、0 跳过 |
+| `CoreTest` | 32 项：配置、URL、密钥导出排除、BV、分 P、锚点、转写时间偏移、SSE、取消、重采样、双端播放进度与整数溢出边界 |
+| `AppSmokeTest` | 7 项：游客启动、分享链接预填、设置及游客列表入口、Activity 重建、前台剪贴板弹窗及取消、底部文字居中、旧缓存亮点实际跳转 Intent |
 | `lintDebug` | No issues found（0 错误、0 警告） |
 | `apksigner verify --verbose` | 通过 APK v2 签名校验 |
-| `aapt dump badging` | `io.github.bilisummary`，versionCode 1，minSdk 26，targetSdk 35，主入口有效 |
+| `aapt dump badging` | `io.github.bilisummary`，versionCode 2，versionName 1.0.1，minSdk 26，targetSdk 35，主入口有效 |
+| 覆盖安装签名 | 1.0.1 与原 1.0.0 签名证书的 SHA-256 一致 |
 | Gradle 分发包 | 本地 SHA-256 与官方校验文件一致，已写入 wrapper 配置 |
 
 公开接口只读探测（未使用 Cookie）：`BV1xx411c7mD` 的视频信息接口 code=0；字幕接口 code=0、0 条字幕；音频接口 code=0、2 条 DASH 音频流。仅确认该样例的匿名数据获取入口，不等于所有视频均可访问；没有上传视频内容到任何模型或转写服务。
@@ -20,7 +21,7 @@
 APK SHA-256：
 
 ```text
-969726e3702603c8840094678afc9c0dcd49fc6e8efa39aa25948f450e0b4559
+d0f87775926d1f5903302ee3e40a9764aca284b388200be2c4b029e55e40f121
 ```
 
 ## 尚未完成的真机验证

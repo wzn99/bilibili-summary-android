@@ -10,6 +10,7 @@ import android.os.Looper;
 import android.view.*;
 import android.widget.*;
 
+import org.json.JSONObject;
 import org.junit.*;
 import org.junit.runner.RunWith;
 import org.robolectric.*;
@@ -27,6 +28,27 @@ public class AppSmokeTest {
             assertNotNull(find(controller.get().getWindow().getDecorView(), "开始总结  →"));
             assertNotNull(find(controller.get().getWindow().getDecorView(), "免登录使用"));
             assertFalse(((BiliApp) controller.get().getApplication()).running);
+        }
+    }
+
+    @Test
+    public void cachedHighlightOpensClientAtItsTimestampAndPart() throws Exception {
+        // Existing cache schema: the user must not have to regenerate a summary for this fix.
+        BiliApp app = (BiliApp) RuntimeEnvironment.getApplication();
+        app.record =
+                new JSONObject(
+                        "{\"video\":{\"bvid\":\"BV1xx411c7mD\",\"cid\":123,\"page\":3,\"title\":\"测试视频\"},\"summary\":{\"overview\":\"概览\",\"chapters\":[],\"highlights\":[{\"quote\":\"测试原话\",\"seconds\":125}]}}");
+        try (ActivityController<MainActivity> controller =
+                Robolectric.buildActivity(MainActivity.class).setup()) {
+            View highlight = find(controller.get().getWindow().getDecorView(), "02:05  回到这一刻 ↗");
+            assertNotNull(highlight);
+            highlight.performClick();
+            Intent launch = Shadows.shadowOf(controller.get()).getNextStartedActivity();
+            assertNotNull(launch);
+            assertEquals("tv.danmaku.bili", launch.getPackage());
+            assertEquals("125000", launch.getData().getQueryParameter("start_progress"));
+            assertEquals("125", launch.getData().getQueryParameter("t"));
+            assertEquals("3", launch.getData().getQueryParameter("p"));
         }
     }
 

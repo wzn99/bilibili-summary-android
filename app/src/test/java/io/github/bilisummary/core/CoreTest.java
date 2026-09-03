@@ -339,8 +339,24 @@ public class CoreTest {
         v.selectPage(2);
         assertEquals(6, v.cid);
         assertEquals(400, v.duration);
-        assertTrue(v.url(30).endsWith("p=2&t=30"));
+        assertTrue(v.url(30).endsWith("p=2&t=30&start_progress=30000"));
         assertThrows(IllegalArgumentException.class, () -> v.selectPage(3));
+    }
+
+    @Test
+    public void playbackLinkUsesSecondsForWebAndMillisecondsForAndroid() throws Exception {
+        Video v = Video.from(new JSONObject().put("bvid", "BV1xx411c7mD").put("page", 3));
+        assertEquals(
+                "https://www.bilibili.com/video/BV1xx411c7mD/?p=3&t=125&start_progress=125000",
+                v.url(125));
+        assertTrue(v.url(0).endsWith("t=0&start_progress=0"));
+        assertTrue(v.url(-10).endsWith("t=0&start_progress=0"));
+    }
+
+    @Test
+    public void playbackMillisecondsDoNotOverflowInteger() throws Exception {
+        Video v = Video.from(new JSONObject().put("bvid", "BV1xx411c7mD"));
+        assertTrue(v.url(Integer.MAX_VALUE).endsWith("start_progress=2147483647000"));
     }
 
     @Test

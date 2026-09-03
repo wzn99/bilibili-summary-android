@@ -1,12 +1,14 @@
 # B站总结 Android
 
-**[下载最新版 APK](release/bili-summary-1.0.0-debug.apk)**（Android 8.0 及以上，当前为开发测试签名）
+**[下载最新版 APK](https://github.com/wzn99/-bilibili-summary-android/raw/refs/heads/main/release/bili-summary-latest-debug.apk)**（1.0.1，Android 8.0 及以上，当前为开发测试签名）
+
+1.0.1 修复「回到这一刻」和章节跳转：链接同时携带网页的秒数 `t` 与客户端的毫秒进度 `start_progress`。旧历史记录无需重新总结即可使用修复后的链接。
 
 独立原生 Android 应用，参考旁边 `bilibili-summary-assistant` 浏览器插件 0.24.8 的总结、配置、字幕优先和音频回退逻辑。最低 Android 8.0（API 26），目标 Android 15（API 35）。原插件文件未改动。
 
 ## 使用
 
-1. 安装 `release/bili-summary-1.0.0-debug.apk`。这是开发测试签名的安装包。
+1. 安装 `release/bili-summary-1.0.1-debug.apk`。这是开发测试签名的安装包，可覆盖安装旧版本。
 2. 打开「设置」，填写自己的总结服务 Base URL、模型名称、API Key，并勾选允许将内容发送给所配置服务。也可导入原插件导出的 `bsa-settings.json`。
 3. 在「总结」粘贴 BV 号或 B 站分享链接，点击「开始总结」。支持完整链接、`b23.tv` 短链、分 P 链接中的 `?p=2`，以及系统「分享 → B站总结」。
 4. 返回应用时，如果剪贴板中有未提示过的 BV，会弹窗询问是否总结；取消后本次进程内不会重复提示相同 BV。可以在设置关闭检测。
