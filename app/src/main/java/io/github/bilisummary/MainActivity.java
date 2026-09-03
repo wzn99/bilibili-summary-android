@@ -557,42 +557,21 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
                         run.setText(getString(R.string.summarize_selected, selected.size()));
                     });
             gap(c, 10);
-            c.addView(button(this, "查看分 P / 总结", false, () -> choosePart(video)));
+            c.addView(
+                    button(
+                            this,
+                            "总结",
+                            false,
+                            () -> {
+                                app.input = video.bvid;
+                                navigate(0);
+                                start(video.bvid, false);
+                            }));
         }
         all.setOnCheckedChangeListener(
                 (b, checked) -> {
                     for (CheckBox box : boxes) box.setChecked(checked);
                 });
-    }
-
-    private void choosePart(Video video) {
-        if (video.parts.size() <= 1) {
-            app.input = video.bvid;
-            navigate(0);
-            start(video.bvid, false);
-            return;
-        }
-        String[] names = new String[video.parts.size()];
-        for (int i = 0; i < names.length; i++) {
-            Video.Part p = video.parts.get(i);
-            names[i] = "P" + p.page() + "  " + p.title();
-        }
-        new AlertDialog.Builder(this)
-                .setTitle("选择要总结的分 P")
-                .setItems(
-                        names,
-                        (d, w) -> {
-                            String value =
-                                    "https://www.bilibili.com/video/"
-                                            + video.bvid
-                                            + "/?p="
-                                            + video.parts.get(w).page();
-                            app.input = value;
-                            navigate(0);
-                            start(value, false);
-                        })
-                .setNegativeButton("取消", null)
-                .show();
     }
 
     private void history() {
@@ -874,7 +853,7 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
         body.addView(
                 text(
                         this,
-                        "B站总结 1.0.1  ·  Android 8.0+\n"
+                        "B站总结 1.0.2  ·  Android 8.0+\n"
                                 + "基于 B站视频总结助手 0.24.8 的核心流程开发。\n"
                                 + "总结时请保持应用在前台；离开应用会取消本地任务。",
                         12,

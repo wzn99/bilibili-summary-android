@@ -91,10 +91,14 @@ public final class Settings {
     }
 
     public void validateTranscription() {
+        validateTranscription("B 站未返回可读取的独立字幕（画面内嵌文字不属于独立字幕）。");
+    }
+
+    public void validateTranscription(String subtitleReason) {
         if (!consent) throw new IllegalArgumentException("请先在设置中允许发送视频内容。");
         transcriptionEndpoint();
         if (transcriptionApiKey.trim().isEmpty() || transcriptionModel.trim().isEmpty())
-            throw new IllegalArgumentException("这个视频没有可用字幕，请在设置中填写音频转写 API Key 和模型。");
+            throw new IllegalArgumentException(subtitleReason + "也可在设置中填写音频转写 API Key 和模型，使用音频总结。");
         validateKey(transcriptionApiKey);
     }
 

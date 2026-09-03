@@ -1,0 +1,201 @@
+package io.github.bilisummary.core;
+
+import static org.junit.Assert.*;
+
+import okhttp3.*;
+
+import org.json.*;
+import org.junit.Test;
+
+import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.util.*;
+
+public class BiliSubtitleTest {
+    private static final String EMPTY = "{\"code\":0,\"data\":{\"subtitle\":{\"subtitles\":[]}}}";
+    private static final String NAV =
+            "{\"code\":0,\"data\":{\"isLogin\":true,\"wbi_img\":{\"img_url\":\"https://i0.hdslb.com/bfs/wbi/0123456789abcdef0123456789abcdef.png\",\"sub_url\":\"https://i0.hdslb.com/bfs/wbi/fedcba9876543210fedcba9876543210.png\"}}}";
+    private static final String BODY =
+            "{\"body\":[{\"from\":12.5,\"to\":15,\"content\":\"测试字幕\"}]}";
+    private final List<Request> requests = new ArrayList<>();
+
+    private BiliApi api(String cookie, String... replies) {
+        Queue<String> queue = new ArrayDeque<>(Arrays.asList(replies));
+        OkHttpClient client =
+                new OkHttpClient.Builder()
+                        .addInterceptor(
+                                chain -> {
+                                    requests.add(chain.request());
+                                    if (queue.isEmpty())
+                                        throw new AssertionError(
+                                                "Unexpected request: "
+                                                        + chain.request().url().encodedPath());
+                                    return new Response.Builder()
+                                            .request(chain.request())
+                                            .protocol(Protocol.HTTP_1_1)
+                                            .code(200)
+                                            .message("OK")
+                                            .body(ResponseBody.create(queue.remove(), Net.JSON))
+                                            .build();
+                                })
+                        .build();
+        return new BiliApi(new Net(client), cookie);
+    }
+
+    private Video video() throws Exception {
+        return Video.from(new JSONObject("{\"bvid\":\"BV1xx411c7mD\",\"cid\":62131}"));
+    }
+
+    private String tracks(String url) throws Exception {
+        return new JSONObject()
+                .put("code", 0)
+                .put(
+                        "data",
+                        new JSONObject()
+                                .put(
+                                        "subtitle",
+                                        new JSONObject()
+                                                .put(
+                                                        "subtitles",
+                                                        new JSONArray()
+                                                                .put(
+                                                                        new JSONObject()
+                                                                                .put("lan", "ai-zh")
+                                                                                .put(
+                                                                                        "subtitle_url",
+                                                                                        url)))))
+                .toString();
+    }
+
+    @Test
+    public void successfulEmptyResponseRetriesSignedWithSameCidAndCookiesStayOnApi()
+            throws Exception {
+        Transcript result =
+                api(
+                                "SESSDATA=test-only",
+                                EMPTY,
+                                NAV,
+                                tracks("//aisubtitle.hdslb.com/bfs/subtitle/test.json"),
+                                BODY)
+                        .subtitles(video(), new TaskToken());
+        assertEquals("测试字幕", result.lines.get(0).text());
+        assertEquals(12.5, result.lines.get(0).start(), 0.001);
+        assertNotNull(requests.get(2).url().queryParameter("w_rid"));
+        assertEquals("62131", requests.get(2).url().queryParameter("cid"));
+        for (Request r : requests) {
+            assertEquals("https://www.bilibili.com/", r.header("Referer"));
+            assertEquals(
+                    r.url().host().equals("api.bilibili.com") ? "SESSDATA=test-only" : null,
+                    r.header("Cookie"));
+        }
+    }
+
+    @Test
+    public void legacyEndpointCanRecoverEmptySignedResponse() throws Exception {
+        Transcript result =
+                api(
+                                "",
+                                EMPTY,
+                                NAV,
+                                EMPTY,
+                                tracks("http://aisubtitle.hdslb.com/bfs/subtitle/test.json"),
+                                BODY)
+                        .subtitles(video(), new TaskToken());
+        assertEquals(1, result.lines.size());
+        assertEquals("/x/player/v2", requests.get(3).url().encodedPath());
+        assertTrue(requests.get(4).url().isHttps());
+    }
+
+    @Test
+    public void realEmptyResponsesStillAllowAudioFallback() throws Exception {
+        assertTrue(
+                api("", EMPTY, NAV, EMPTY, EMPTY)
+                        .subtitles(video(), new TaskToken())
+                        .lines
+                        .isEmpty());
+    }
+
+    @Test
+    public void loginRequiredIsNotReportedAsNoSubtitles() throws Exception {
+        String login = EMPTY.replace("\"subtitle\":", "\"need_login_subtitle\":true,\"subtitle\":");
+        BiliApi client = api("", login, NAV, EMPTY, EMPTY);
+        BiliApi.SubtitleAccessException e =
+                assertThrows(
+                        BiliApi.SubtitleAccessException.class,
+                        () -> client.subtitles(video(), new TaskToken()));
+        assertTrue(e.getMessage().contains("要求登录"));
+    }
+
+    @Test
+    public void expiredSessionIsExplainedEvenWithSuccessfulPlayerResponses() throws Exception {
+        BiliApi client =
+                api(
+                        "SESSDATA=test-only",
+                        EMPTY,
+                        NAV.replace("\"isLogin\":true", "\"isLogin\":false"),
+                        EMPTY,
+                        EMPTY);
+        assertTrue(
+                assertThrows(
+                                BiliApi.SubtitleAccessException.class,
+                                () -> client.subtitles(video(), new TaskToken()))
+                        .getMessage()
+                        .contains("重新登录"));
+    }
+
+    @Test
+    public void malformedMetadataDoesNotTriggerTranscription() throws Exception {
+        BiliApi client =
+                api(
+                        "",
+                        "{\"code\":0,\"data\":{}}",
+                        NAV,
+                        "{\"code\":0,\"data\":{}}",
+                        "{\"code\":0,\"data\":{}}");
+        assertTrue(
+                assertThrows(IOException.class, () -> client.subtitles(video(), new TaskToken()))
+                        .getMessage()
+                        .contains("不完整"));
+    }
+
+    @Test
+    public void invalidSubtitleBodyDoesNotBecomeNoSubtitles() throws Exception {
+        BiliApi client =
+                api("", tracks("https://aisubtitle.hdslb.com/test.json"), "{}", NAV, EMPTY, EMPTY);
+        assertTrue(
+                assertThrows(IOException.class, () -> client.subtitles(video(), new TaskToken()))
+                        .getMessage()
+                        .contains("已找到字幕"));
+    }
+
+    @Test
+    public void untrustedSubtitleUrlIsNeverRequested() throws Exception {
+        BiliApi client =
+                api("", tracks("https://hdslb.com.example.org/test.json"), NAV, EMPTY, EMPTY);
+        assertThrows(IOException.class, () -> client.subtitles(video(), new TaskToken()));
+        assertTrue(requests.stream().allMatch(r -> r.url().host().equals("api.bilibili.com")));
+    }
+
+    @Test
+    public void cancelledLookupDoesNotRetry() throws Exception {
+        TaskToken token = new TaskToken();
+        token.cancel();
+        BiliApi client = api("", EMPTY);
+        assertThrows(InterruptedIOException.class, () -> client.subtitles(video(), token));
+        assertTrue(requests.isEmpty());
+    }
+
+    @Test
+    public void loginReasonPreservedAndConfiguredGuestCanUseAudio() throws Exception {
+        Settings settings = Settings.from(new JSONObject().put("providerDataConsent", true));
+        assertTrue(
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> settings.validateTranscription("请登录读取字幕。"))
+                        .getMessage()
+                        .contains("请登录读取字幕"));
+        settings.transcriptionApiKey = "test-only";
+        settings.transcriptionModel = "whisper-1";
+        settings.validateTranscription("请登录读取字幕。");
+    }
+}

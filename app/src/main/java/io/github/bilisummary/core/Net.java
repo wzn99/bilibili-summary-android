@@ -30,6 +30,10 @@ public final class Net {
         T read(Response response) throws Exception;
     }
 
+    Net(OkHttpClient client) {
+        this.client = client;
+    }
+
     public <T> T execute(Request req, TaskToken token, Reader<T> reader) throws Exception {
         token.check();
         if (!req.url().isHttps()) throw new IOException("拒绝非 HTTPS 请求。");

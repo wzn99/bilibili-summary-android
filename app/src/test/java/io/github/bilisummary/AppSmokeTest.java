@@ -22,6 +22,27 @@ import org.robolectric.shadows.ShadowAlertDialog;
 @Config(sdk = 28)
 public class AppSmokeTest {
     @Test
+    public void watchLaterOffersJustSummarize() throws Exception {
+        try (ActivityController<MainActivity> controller =
+                Robolectric.buildActivity(MainActivity.class).setup()) {
+            LinearLayout area = new LinearLayout(controller.get());
+            java.lang.reflect.Method render =
+                    MainActivity.class.getDeclaredMethod(
+                            "renderWatchList", LinearLayout.class, java.util.List.class);
+            render.setAccessible(true);
+            render.invoke(
+                    controller.get(),
+                    area,
+                    java.util.List.of(
+                            io.github.bilisummary.core.Video.from(
+                                    new JSONObject(
+                                            "{\"bvid\":\"BV1xx411c7mD\",\"title\":\"测试\",\"pages\":[{\"cid\":1,\"page\":1},{\"cid\":2,\"page\":2}]}"))));
+            assertNotNull(find(area, "总结"));
+            assertNull(find(area, "查看分 P / 总结"));
+        }
+    }
+
+    @Test
     public void guestCanOpenHomeWithoutLoginOrKeys() {
         try (ActivityController<MainActivity> controller =
                 Robolectric.buildActivity(MainActivity.class).setup()) {

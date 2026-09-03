@@ -1,6 +1,8 @@
 # B站总结 Android
 
-**[下载最新版 APK](https://github.com/wzn99/bilibili-summary-android/raw/refs/heads/main/release/bili-summary-latest-debug.apk)**（1.0.1，Android 8.0 及以上，当前为开发测试签名）
+**[下载最新版 APK](https://github.com/wzn99/bilibili-summary-android/raw/refs/heads/main/release/bili-summary-latest-debug.apk)**（1.0.2，Android 8.0 及以上，当前为开发测试签名）
+
+1.0.2 修复字幕空列表被直接判定为无字幕：补充签名及备用接口重试，区分登录限制、字幕内容读取失败和未返回独立字幕。稍后再看按钮简化为「总结」，点击直接开始。
 
 1.0.1 修复「回到这一刻」和章节跳转：链接同时携带网页的秒数 `t` 与客户端的毫秒进度 `start_progress`。旧历史记录无需重新总结即可使用修复后的链接。
 
@@ -8,11 +10,11 @@
 
 ## 使用
 
-1. 安装 `release/bili-summary-1.0.1-debug.apk`。这是开发测试签名的安装包，可覆盖安装旧版本。
+1. 安装 `release/bili-summary-1.0.2-debug.apk`。这是开发测试签名的安装包，可覆盖安装旧版本。
 2. 打开「设置」，填写自己的总结服务 Base URL、模型名称、API Key，并勾选允许将内容发送给所配置服务。也可导入原插件导出的 `bsa-settings.json`。
 3. 在「总结」粘贴 BV 号或 B 站分享链接，点击「开始总结」。支持完整链接、`b23.tv` 短链、分 P 链接中的 `?p=2`，以及系统「分享 → B站总结」。
 4. 返回应用时，如果剪贴板中有未提示过的 BV，会弹窗询问是否总结；取消后本次进程内不会重复提示相同 BV。可以在设置关闭检测。
-5. 要读取「稍后再看」，进入该页面并前往 B 站官方网页登录，完成后点击「已完成登录，返回应用」。可多选顺序总结，也可单独选择分 P；多选默认各视频的 P1。
+5. 要读取「稍后再看」，进入该页面并前往 B 站官方网页登录，完成后点击「已完成登录，返回应用」。点击视频下方「总结」直接开始，也可多选顺序总结；列表操作默认各视频的第一页。
 
 游客入口不会强制登录。公开元信息、可匿名读取的字幕和音频可直接使用；B 站要求登录、权限不足、限流或视频被删除时会返回对应提示。免登录不等于免 API Key 或免第三方服务费用，也不能保证所有视频均可匿名总结。
 
@@ -61,6 +63,7 @@ macOS / Linux 使用 `sh ./gradlew assembleDebug testDebugUnitTest lintDebug`。
 ## 验证
 
 - `CoreTest`：BV 边界、服务 URL/配置钳制、密钥排除、转写偏移、真实锚点、SSE 异常与取消、重采样时长等。
+- `BiliSubtitleTest`：字幕空列表重试、签名及备用接口、登录提示、错误响应、HTTPS 与 Cookie 边界、取消和游客音频回退。
 - `AppSmokeTest`：无登录启动、分享预填、设置和游客入口、Activity 重建、剪贴板确认与取消。
 - Android Lint 检查最低 API 兼容性与资源配置。
 - 手工真机验收流程见 `docs/acceptance.md`。实际验证结果见 `docs/verification.md`。

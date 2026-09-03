@@ -128,9 +128,17 @@ public final class BiliApp extends Application {
                             }
                             settings.validateSummary();
                             post(token, () -> status = prefix + "正在读取字幕 · " + video.title);
-                            Transcript transcript = bili.subtitles(video, token);
+                            Transcript transcript;
+                            String subtitleReason = "B 站未返回可读取的独立字幕（画面内嵌文字不属于独立字幕）。";
+                            try {
+                                transcript = bili.subtitles(video, token);
+                            } catch (BiliApi.SubtitleAccessException e) {
+                                token.check();
+                                subtitleReason = e.getMessage();
+                                transcript = new Transcript();
+                            }
                             if (transcript.lines.isEmpty()) {
-                                settings.validateTranscription();
+                                settings.validateTranscription(subtitleReason);
                                 transcript =
                                         new Transcriber(net, settings, getCacheDir())
                                                 .run(

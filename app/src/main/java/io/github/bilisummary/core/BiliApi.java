@@ -69,28 +69,77 @@ public final class BiliApi {
     }
 
     public Transcript subtitles(Video v, TaskToken t) throws Exception {
-        JSONObject d;
-        JSONObject r = request("/x/player/wbi/v2?bvid=" + v.bvid + "&cid=" + v.cid, t);
-        if (r.optInt("code") != 0) {
-            JSONObject nav = request("/x/web-interface/nav", t).optJSONObject("data");
-            JSONObject img = nav == null ? null : nav.optJSONObject("wbi_img");
-            if (img != null)
-                r =
-                        request(
-                                "/x/player/wbi/v2?"
-                                        + wbi(
-                                                v.bvid,
-                                                v.cid,
-                                                img,
-                                                System.currentTimeMillis() / 1000),
-                                t);
-            if (r.optInt("code") != 0)
-                r = request("/x/player/v2?bvid=" + v.bvid + "&cid=" + v.cid, t);
+        boolean emptyResponse = false, needsLogin = false, expired = false;
+        Exception lookupError = null, downloadError = null;
+        // A successful HTTP/API response can still omit subtitle tracks. Retry that case too.
+        for (int attempt = 0; attempt < 3; attempt++) {
+            t.check();
+            try {
+                String query = "bvid=" + v.bvid + "&cid=" + v.cid;
+                if (attempt == 1) {
+                    JSONObject navResponse = request("/x/web-interface/nav", t);
+                    JSONObject nav = navResponse.optJSONObject("data");
+                    expired |=
+                            !cookie.trim().isEmpty()
+                                    && (navResponse.optInt("code") == -101
+                                            || (nav != null
+                                                    && nav.has("isLogin")
+                                                    && !nav.optBoolean("isLogin")));
+                    JSONObject img = nav == null ? null : nav.optJSONObject("wbi_img");
+                    if (img == null) continue;
+                    query = wbi(v.bvid, v.cid, img, System.currentTimeMillis() / 1000);
+                }
+                JSONObject d =
+                        data(
+                                request(
+                                        (attempt == 2 ? "/x/player/v2?" : "/x/player/wbi/v2?")
+                                                + query,
+                                        t));
+                if (d.has("cid") && d.optLong("cid") != v.cid)
+                    throw new IOException("字幕接口返回了其他视频的数据，请重试。");
+                JSONObject sub = d.optJSONObject("subtitle");
+                needsLogin |=
+                        d.optBoolean("need_login_subtitle")
+                                || (sub != null && sub.optBoolean("need_login_subtitle"));
+                expired |=
+                        !cookie.trim().isEmpty()
+                                && d.has("login_mid")
+                                && d.optLong("login_mid") == 0;
+                JSONArray tracks = sub == null ? null : sub.optJSONArray("subtitles");
+                if (tracks == null) throw new IOException("字幕接口返回不完整，请稍后重试。");
+                if (tracks.length() == 0) {
+                    emptyResponse = true;
+                    continue;
+                }
+                try {
+                    return downloadSubtitles(tracks, t);
+                } catch (Exception e) {
+                    t.check();
+                    downloadError = e;
+                }
+            } catch (Exception e) {
+                t.check();
+                lookupError = e;
+            }
         }
-        d = data(r);
-        JSONObject sub = d.optJSONObject("subtitle");
-        JSONArray a = sub == null ? null : sub.optJSONArray("subtitles");
-        if (a == null || a.length() == 0) return new Transcript();
+        if (downloadError != null) throw downloadError;
+        if (expired || needsLogin)
+            throw new SubtitleAccessException(
+                    cookie.trim().isEmpty()
+                            ? "B 站要求登录后读取字幕，请在稍后再看页面登录。"
+                            : "当前登录状态无法读取字幕，请在稍后再看页面重新登录。");
+        if (emptyResponse) return new Transcript();
+        if (lookupError != null) throw lookupError;
+        throw new IOException("未能读取字幕信息，请稍后重试。");
+    }
+
+    public static final class SubtitleAccessException extends IOException {
+        public SubtitleAccessException(String message) {
+            super(message);
+        }
+    }
+
+    private Transcript downloadSubtitles(JSONArray a, TaskToken t) throws Exception {
         List<JSONObject> choices = new ArrayList<>();
         for (int i = 0; i < a.length(); i++)
             if (a.optJSONObject(i) != null) choices.add(a.getJSONObject(i));
@@ -102,19 +151,26 @@ public final class BiliApi {
                                         : j.optString("lan").contains("zh") ? 1 : 2));
         Exception error = null;
         for (JSONObject subItem : choices) {
-            String url = subItem.optString("subtitle_url");
+            t.check();
+            String url = subItem.optString("subtitle_url").trim();
             if (url.startsWith("//")) url = "https:" + url;
+            if (url.startsWith("http://")) url = "https://" + url.substring(7);
             if (!allowedMedia(url)) continue;
             try {
-                Transcript transcript = Transcript.subtitles(net.get(url, t));
+                Transcript transcript =
+                        Transcript.subtitles(
+                                net.json(
+                                        Net.request(url)
+                                                .header("Referer", "https://www.bilibili.com/")
+                                                .build(),
+                                        t));
                 if (!transcript.lines.isEmpty()) return transcript;
             } catch (Exception e) {
                 t.check();
                 error = e;
             }
         }
-        if (error != null) throw new IOException("字幕下载失败，请稍后重试。", error);
-        return new Transcript();
+        throw new IOException("已找到字幕，但未能读取字幕内容，请稍后重试。", error);
     }
 
     public List<String> audio(Video v, TaskToken t) throws Exception {
