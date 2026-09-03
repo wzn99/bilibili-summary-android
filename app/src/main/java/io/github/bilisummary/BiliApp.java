@@ -112,9 +112,7 @@ public final class BiliApp extends Application {
                                     });
                             Video video = bili.video(queue.get(index), token);
                             JSONObject cached = store.get(video.key());
-                            if (!refresh
-                                    && cached != null
-                                    && Summary.PROTOCOL.equals(cached.optString("protocol"))) {
+                            if (!refresh && Summary.canReuse(cached, video)) {
                                 last = cached;
                                 success++;
                                 JSONObject item = last;
@@ -179,6 +177,7 @@ public final class BiliApp extends Application {
                             JSONObject result =
                                     new JSONObject()
                                             .put("protocol", Summary.PROTOCOL)
+                                            .put("contentVersion", Summary.CONTENT_VERSION)
                                             .put("video", video.json())
                                             .put("summary", summary)
                                             .put("source", transcript.source)

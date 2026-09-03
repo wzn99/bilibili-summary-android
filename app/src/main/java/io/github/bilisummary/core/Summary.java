@@ -6,6 +6,34 @@ import java.util.*;
 
 public final class Summary {
     public static final String PROTOCOL = "anchors-v6-android-1";
+    public static final int CONTENT_VERSION = 2;
+
+    public static boolean canReuse(JSONObject record, Video requested) {
+        if (record == null
+                || !PROTOCOL.equals(record.optString("protocol"))
+                || record.optInt("contentVersion") != CONTENT_VERSION
+                || record.optString("transcript").trim().isEmpty()) return false;
+        JSONObject stored = record.optJSONObject("video");
+        return stored != null
+                && requested.bvid.equals(stored.optString("bvid"))
+                && requested.cid == stored.optLong("cid")
+                && requested.page == stored.optInt("page", 1);
+    }
+
+    public static String sourceText(JSONObject record) {
+        JSONObject video = record.optJSONObject("video");
+        if (video == null) return "这条记录没有保存视频信息。";
+        String transcript = record.optString("transcript");
+        return video.optString("title")
+                + "\n"
+                + video.optString("bvid")
+                + " · CID "
+                + video.optLong("cid")
+                + "\n来源："
+                + record.optString("source", "未知")
+                + "\n\n"
+                + (transcript.trim().isEmpty() ? "这条记录没有保存原文，请重新生成总结。" : transcript);
+    }
 
     public static JSONObject parse(String raw, Map<String, Double> anchors) throws Exception {
         String text = raw.trim().replaceFirst("^```(?:json)?\\s*", "").replaceFirst("\\s*```$", "");

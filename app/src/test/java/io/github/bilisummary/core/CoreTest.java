@@ -10,6 +10,49 @@ import java.util.*;
 
 public class CoreTest {
     @Test
+    public void cacheRequiresCurrentContentVersionAndMatchingVideoAndPage() throws Exception {
+        Video requested =
+                Video.from(
+                        new JSONObject(
+                                "{\"bvid\":\"BV1BY4o6cEXE\",\"cid\":41333097018,\"page\":1}"));
+        JSONObject record =
+                new JSONObject()
+                        .put("protocol", Summary.PROTOCOL)
+                        .put("video", requested.json())
+                        .put("transcript", "[T001 00:00] sparse attention");
+        assertFalse(Summary.canReuse(record, requested));
+        assertTrue(Summary.sourceText(record).contains("sparse attention"));
+        record.put("contentVersion", Summary.CONTENT_VERSION);
+        assertTrue(Summary.canReuse(record, requested));
+        record.getJSONObject("video").put("bvid", "BV1xx411c7mD");
+        assertFalse(Summary.canReuse(record, requested));
+        record.put("video", requested.json().put("cid", 123));
+        assertFalse(Summary.canReuse(record, requested));
+        record.put("video", requested.json().put("page", 2));
+        assertFalse(Summary.canReuse(record, requested));
+    }
+
+    @Test
+    public void sourceInspectionShowsSavedTextWithoutSettingsOrCredentials() throws Exception {
+        JSONObject record =
+                new JSONObject()
+                        .put(
+                                "video",
+                                new JSONObject()
+                                        .put("bvid", "BV1BY4o6cEXE")
+                                        .put("cid", 41333097018L))
+                        .put("source", "音频转写")
+                        .put("transcript", "[T001 00:00] 实际转写文字")
+                        .put("apiKey", "never-export-test-key")
+                        .put("cookie", "never-export-test-cookie");
+        String source = Summary.sourceText(record);
+        assertTrue(source.contains("41333097018"));
+        assertTrue(source.contains("来源：音频转写"));
+        assertTrue(source.contains("实际转写文字"));
+        assertFalse(source.contains("never-export"));
+    }
+
+    @Test
     public void bvInShareTextAndCasePreservation() {
         assertEquals(
                 "BV1xx411c7mD",

@@ -334,7 +334,7 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
             meta.addView(
                     tag(
                             this,
-                            record.optString("source", "字幕")
+                            record.optString("source", "未知来源")
                                     + " · "
                                     + VideoInput.time(video.duration)));
             gap(meta, 12);
@@ -417,6 +417,8 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
             LinearLayout actions = card(this, parent);
             actions.addView(button(this, "分享总结", true, () -> share(record)));
             gap(actions, 10);
+            actions.addView(button(this, "查看原文", false, () -> showSource(record)));
+            gap(actions, 10);
             actions.addView(button(this, "基于视频继续提问", false, () -> ask(record)));
             gap(actions, 10);
             actions.addView(
@@ -433,6 +435,28 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
         } catch (Exception e) {
             parent.addView(text(this, "这条历史记录格式不完整。", 14, MUTED, false));
         }
+    }
+
+    private void showSource(JSONObject record) {
+        String source = Summary.sourceText(record);
+        TextView content = text(this, source, 15, INK, false);
+        content.setTextIsSelectable(true);
+        content.setPadding(dp(this, 20), dp(this, 12), dp(this, 20), dp(this, 12));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content);
+        new AlertDialog.Builder(this)
+                .setTitle("总结所用原文")
+                .setView(scroll)
+                .setPositiveButton("关闭", null)
+                .setNeutralButton(
+                        "复制",
+                        (dialog, which) -> {
+                            ClipboardManager manager =
+                                    (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                            manager.setPrimaryClip(ClipData.newPlainText("视频原文", source));
+                            toast("已复制原文");
+                        })
+                .show();
     }
 
     private void watchLater() {
@@ -853,7 +877,7 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
         body.addView(
                 text(
                         this,
-                        "B站总结 1.0.2  ·  Android 8.0+\n"
+                        "B站总结 1.0.3  ·  Android 8.0+\n"
                                 + "基于 B站视频总结助手 0.24.8 的核心流程开发。\n"
                                 + "总结时请保持应用在前台；离开应用会取消本地任务。",
                         12,

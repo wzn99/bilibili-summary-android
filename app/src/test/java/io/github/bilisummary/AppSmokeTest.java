@@ -22,6 +22,34 @@ import org.robolectric.shadows.ShadowAlertDialog;
 @Config(sdk = 28)
 public class AppSmokeTest {
     @Test
+    public void oldResultCanShowOriginalTextForMismatchInvestigation() throws Exception {
+        BiliApp app = (BiliApp) RuntimeEnvironment.getApplication();
+        app.record =
+                new JSONObject(
+                        "{\"video\":{\"bvid\":\"BV1BY4o6cEXE\",\"cid\":41333097018,\"title\":\"技术视频\"},\"source\":\"字幕\",\"transcript\":\"[T001"
+                            + " 00:00] 校园日常\",\"summary\":{\"overview\":\"概览\",\"chapters\":[]}}");
+        try (ActivityController<MainActivity> controller =
+                Robolectric.buildActivity(MainActivity.class).setup()) {
+            find(controller.get().getWindow().getDecorView(), "查看原文").performClick();
+            AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+            assertNotNull(
+                    find(
+                            dialog.getWindow().getDecorView(),
+                            io.github.bilisummary.core.Summary.sourceText(app.record)));
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).performClick();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            ClipboardManager clipboard =
+                    (ClipboardManager)
+                            controller
+                                    .get()
+                                    .getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            assertTrue(
+                    clipboard.getPrimaryClip().getItemAt(0).getText().toString().contains("校园日常"));
+            assertFalse(app.running);
+        }
+    }
+
+    @Test
     public void watchLaterOffersJustSummarize() throws Exception {
         try (ActivityController<MainActivity> controller =
                 Robolectric.buildActivity(MainActivity.class).setup()) {

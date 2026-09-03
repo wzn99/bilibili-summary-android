@@ -1,6 +1,8 @@
 # B站总结 Android
 
-**[下载最新版 APK](https://github.com/wzn99/bilibili-summary-android/raw/refs/heads/main/release/bili-summary-latest-debug.apk)**（1.0.2，Android 8.0 及以上，当前为开发测试签名）
+**[下载最新版 APK](https://github.com/wzn99/bilibili-summary-android/raw/refs/heads/main/release/bili-summary-latest-debug.apk)**（1.0.3，Android 8.0 及以上，当前为开发测试签名）
+
+1.0.3 增加视频信息 BV 校验及字幕 BV/CID 归属校验；不再自动复用旧版缓存，但保留历史。结果页新增「查看原文」和复制功能，便于核对字幕/转写文本与总结。针对 `BV1BY4o6cEXE` 的校园内容错配，匿名接口尚未复现，不能将本次加固视为该具体根因已确认修复。
 
 1.0.2 修复字幕空列表被直接判定为无字幕：补充签名及备用接口重试，区分登录限制、字幕内容读取失败和未返回独立字幕。稍后再看按钮简化为「总结」，点击直接开始。
 
@@ -10,7 +12,7 @@
 
 ## 使用
 
-1. 安装 `release/bili-summary-1.0.2-debug.apk`。这是开发测试签名的安装包，可覆盖安装旧版本。
+1. 安装 `release/bili-summary-1.0.3-debug.apk`。这是开发测试签名的安装包，可覆盖安装旧版本。
 2. 打开「设置」，填写自己的总结服务 Base URL、模型名称、API Key，并勾选允许将内容发送给所配置服务。也可导入原插件导出的 `bsa-settings.json`。
 3. 在「总结」粘贴 BV 号或 B 站分享链接，点击「开始总结」。支持完整链接、`b23.tv` 短链、分 P 链接中的 `?p=2`，以及系统「分享 → B站总结」。
 4. 返回应用时，如果剪贴板中有未提示过的 BV，会弹窗询问是否总结；取消后本次进程内不会重复提示相同 BV。可以在设置关闭检测。

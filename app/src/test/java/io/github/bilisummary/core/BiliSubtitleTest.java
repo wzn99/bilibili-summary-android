@@ -52,6 +52,8 @@ public class BiliSubtitleTest {
                 .put(
                         "data",
                         new JSONObject()
+                                .put("bvid", "BV1xx411c7mD")
+                                .put("cid", 62131)
                                 .put(
                                         "subtitle",
                                         new JSONObject()
@@ -65,6 +67,55 @@ public class BiliSubtitleTest {
                                                                                         "subtitle_url",
                                                                                         url)))))
                 .toString();
+    }
+
+    @Test
+    public void wrongBvWithSameCidStopsBeforeSubtitleDownload() throws Exception {
+        String wrong =
+                tracks("https://aisubtitle.hdslb.com/wrong.json")
+                        .replace("BV1xx411c7mD", "BV1BY4o6cEXE");
+        BiliApi client = api("", wrong);
+        assertTrue(
+                assertThrows(IOException.class, () -> client.subtitles(video(), new TaskToken()))
+                        .getMessage()
+                        .contains("来源"));
+        assertEquals(1, requests.size());
+    }
+
+    @Test
+    public void populatedTracksWithoutIdentityAreRejected() throws Exception {
+        JSONObject response = new JSONObject(tracks("https://aisubtitle.hdslb.com/wrong.json"));
+        response.getJSONObject("data").remove("cid");
+        BiliApi client = api("", response.toString());
+        assertThrows(IOException.class, () -> client.subtitles(video(), new TaskToken()));
+        assertEquals(1, requests.size());
+    }
+
+    @Test
+    public void reportedVideosLargeCidIsPreservedAndTruncatedCidRejected() throws Exception {
+        Video reported =
+                Video.from(new JSONObject("{\"bvid\":\"BV1BY4o6cEXE\",\"cid\":41333097018}"));
+        JSONObject response = new JSONObject(tracks("https://aisubtitle.hdslb.com/test.json"));
+        response.getJSONObject("data").put("bvid", reported.bvid).put("cid", reported.cid);
+        assertEquals(
+                1,
+                api("", response.toString(), BODY)
+                        .subtitles(reported, new TaskToken())
+                        .lines
+                        .size());
+        assertEquals("41333097018", requests.get(0).url().queryParameter("cid"));
+        requests.clear();
+        response.getJSONObject("data").put("cid", (int) reported.cid);
+        BiliApi client = api("", response.toString());
+        assertThrows(IOException.class, () -> client.subtitles(reported, new TaskToken()));
+        assertEquals(1, requests.size());
+    }
+
+    @Test
+    public void wrongVideoMetadataStopsBeforeReadingContent() throws Exception {
+        BiliApi client = api("", "{\"code\":0,\"data\":{\"bvid\":\"BV1xx411c7mD\",\"cid\":62131}}");
+        assertThrows(IOException.class, () -> client.video("BV1BY4o6cEXE", new TaskToken()));
+        assertEquals(1, requests.size());
     }
 
     @Test

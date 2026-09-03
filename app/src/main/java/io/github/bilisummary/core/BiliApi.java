@@ -48,7 +48,9 @@ public final class BiliApi {
         }
         if (id.isEmpty()) throw new IllegalArgumentException("请输入有效 BV 号或 B 站分享链接。");
         Video v = Video.from(data(request("/x/web-interface/view?bvid=" + id, t)));
+        if (!id.equals(v.bvid)) throw new IOException("视频信息与请求的 BV 号不符，已停止总结，请重试。");
         v.selectPage(VideoInput.page(resolved));
+        if (v.cid <= 0) throw new IOException("视频没有有效的内容编号，已停止总结。");
         return v;
     }
 
@@ -95,8 +97,9 @@ public final class BiliApi {
                                         (attempt == 2 ? "/x/player/v2?" : "/x/player/wbi/v2?")
                                                 + query,
                                         t));
-                if (d.has("cid") && d.optLong("cid") != v.cid)
-                    throw new IOException("字幕接口返回了其他视频的数据，请重试。");
+                if ((d.has("cid") && d.optLong("cid") != v.cid)
+                        || (d.has("bvid") && !v.bvid.equals(d.optString("bvid"))))
+                    throw new ContentIdentityException();
                 JSONObject sub = d.optJSONObject("subtitle");
                 needsLogin |=
                         d.optBoolean("need_login_subtitle")
@@ -111,6 +114,9 @@ public final class BiliApi {
                     emptyResponse = true;
                     continue;
                 }
+                // Never accept populated tracks without a verified BV/CID pair.
+                if (!v.bvid.equals(d.optString("bvid")) || d.optLong("cid") != v.cid)
+                    throw new ContentIdentityException();
                 try {
                     return downloadSubtitles(tracks, t);
                 } catch (Exception e) {
@@ -119,6 +125,7 @@ public final class BiliApi {
                 }
             } catch (Exception e) {
                 t.check();
+                if (e instanceof ContentIdentityException) throw e;
                 lookupError = e;
             }
         }
@@ -136,6 +143,12 @@ public final class BiliApi {
     public static final class SubtitleAccessException extends IOException {
         public SubtitleAccessException(String message) {
             super(message);
+        }
+    }
+
+    private static final class ContentIdentityException extends IOException {
+        ContentIdentityException() {
+            super("字幕来源与当前视频不符或无法确认，已停止总结，请重试。");
         }
     }
 
