@@ -4,7 +4,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $outputDir = Join-Path $projectRoot 'release'
 New-Item -ItemType Directory -Force $outputDir | Out-Null
-$output = Join-Path $outputDir 'bili-summary-1.0.3-source.zip'
+$output = Join-Path $outputDir 'bili-summary-1.0.4-source.zip'
 $files = @()
 foreach ($name in @('.gitignore', 'AGENTS.md', 'README.md', 'build.gradle', 'settings.gradle', 'gradle.properties', 'gradlew', 'gradlew.bat', 'app\build.gradle', 'app\proguard-rules.pro')) {
     $files += Get-Item -LiteralPath (Join-Path $projectRoot $name)

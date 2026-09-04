@@ -6,7 +6,7 @@ import java.util.*;
 
 public final class Video {
     public String bvid, title, owner, cover;
-    public long cid;
+    public long aid, cid;
     public int page = 1, duration;
     public final List<Part> parts = new ArrayList<>();
 
@@ -33,6 +33,7 @@ public final class Video {
     public static Video from(JSONObject j) {
         Video v = new Video();
         v.bvid = j.optString("bvid");
+        v.aid = j.optLong("aid", j.optLong("id"));
         v.title = j.optString("title");
         v.cid = j.optLong("cid");
         v.duration = j.optInt("duration");
@@ -73,6 +74,7 @@ public final class Video {
     public JSONObject json() throws Exception {
         return new JSONObject()
                 .put("bvid", bvid)
+                .put("aid", aid)
                 .put("cid", cid)
                 .put("page", page)
                 .put("title", title)

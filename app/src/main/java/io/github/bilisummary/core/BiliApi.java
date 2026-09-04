@@ -30,6 +30,7 @@ public final class BiliApi {
         int code = r.optInt("code", -1);
         if (code != 0) {
             if (code == -101) throw new IOException("B 站登录已失效，请重新登录。");
+            if (code == -111) throw new IOException("B 站登录校验失败，请重新登录后再试。");
             if (code == -404 || code == 62002) throw new IOException("视频不存在、已删除或不可见。");
             if (code == -352 || code == -412 || code == -403)
                 throw new IOException("B 站暂时限制了访问，请稍后重试或登录后再试（" + code + "）。");
@@ -68,6 +69,33 @@ public final class BiliApi {
                 if (j != null && !j.optString("bvid").trim().isEmpty()) result.add(Video.from(j));
             }
         return result;
+    }
+
+    public void removeWatchLater(Video video, TaskToken t) throws Exception {
+        if (video.aid <= 0) throw new IOException("该视频缺少 AV ID，请刷新稍后再看列表后重试。");
+        String csrf = cookieValue(cookie, "bili_jct");
+        if (!csrf.matches("[A-Za-z0-9]{16,64}")) throw new IOException("登录状态缺少 CSRF 令牌，请重新登录后再试。");
+        FormBody form =
+                new FormBody.Builder()
+                        .add("aid", Long.toString(video.aid))
+                        .add("csrf", csrf)
+                        .build();
+        Request.Builder builder =
+                Net.request("https://api.bilibili.com/x/v2/history/toview/del")
+                        .header("Referer", "https://www.bilibili.com/")
+                        .header("Cookie", cookie)
+                        .post(form);
+        JSONObject response = net.json(builder.build(), t);
+        if (response.optInt("code", -1) != 0) data(response);
+    }
+
+    static String cookieValue(String cookie, String name) {
+        for (String part : cookie.split(";")) {
+            int separator = part.indexOf('=');
+            if (separator > 0 && name.equals(part.substring(0, separator).trim()))
+                return part.substring(separator + 1).trim();
+        }
+        return "";
     }
 
     public Transcript subtitles(Video v, TaskToken t) throws Exception {

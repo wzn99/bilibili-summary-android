@@ -581,20 +581,77 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
                         run.setText(getString(R.string.summarize_selected, selected.size()));
                     });
             gap(c, 10);
+            JSONObject saved = savedSummary(video);
             c.addView(
                     button(
                             this,
-                            "总结",
+                            saved == null ? "总结" : "查看总结",
                             false,
                             () -> {
+                                if (saved != null) {
+                                    app.record = saved;
+                                    navigate(0);
+                                    return;
+                                }
                                 app.input = video.bvid;
                                 navigate(0);
                                 start(video.bvid, false);
                             }));
+            gap(c, 8);
+            TextView remove =
+                    button(
+                            this,
+                            "从稍后再看移除",
+                            false,
+                            () -> confirmRemoveWatchLater(area, videos, video));
+            c.addView(remove);
         }
         all.setOnCheckedChangeListener(
                 (b, checked) -> {
                     for (CheckBox box : boxes) box.setChecked(checked);
+                });
+    }
+
+    private JSONObject savedSummary(Video video) {
+        try {
+            JSONObject record = app.store.get(video.key());
+            return Summary.canReuse(record, video) ? record : null;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private void confirmRemoveWatchLater(LinearLayout area, List<Video> videos, Video video) {
+        new AlertDialog.Builder(this)
+                .setTitle("从稍后再看移除？")
+                .setMessage(video.title)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("移除", (dialog, which) -> removeWatchLater(area, videos, video))
+                .show();
+    }
+
+    private void removeWatchLater(LinearLayout area, List<Video> videos, Video video) {
+        TaskToken token = pageToken;
+        if (token == null || !pageActive(token)) return;
+        io.execute(
+                () -> {
+                    try {
+                        new BiliApi(new Net(45), app.store.cookie()).removeWatchLater(video, token);
+                        runOnUiThread(
+                                () -> {
+                                    if (!pageActive(token)) return;
+                                    selected.remove(video.bvid);
+                                    videos.remove(video);
+                                    area.removeAllViews();
+                                    renderWatchList(area, videos);
+                                    toast("已从稍后再看移除");
+                                });
+                    } catch (Exception e) {
+                        runOnUiThread(
+                                () -> {
+                                    if (pageActive(token)) toast(BiliApp.safeError(e));
+                                });
+                    }
                 });
     }
 
@@ -877,7 +934,7 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
         body.addView(
                 text(
                         this,
-                        "B站总结 1.0.3  ·  Android 8.0+\n"
+                        "B站总结 1.0.4  ·  Android 8.0+\n"
                                 + "基于 B站视频总结助手 0.24.8 的核心流程开发。\n"
                                 + "总结时请保持应用在前台；离开应用会取消本地任务。",
                         12,
@@ -1096,6 +1153,18 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
         Intent official =
                 new Intent(Intent.ACTION_VIEW, Uri.parse(video.url(seconds)))
                         .setPackage("tv.danmaku.bili");
+        // Resolve the handler in this (primary) profile and make the Intent explicit. This avoids
+        // ordinary app choosers; an OEM-managed clone profile may still enforce its own picker.
+        for (android.content.pm.ResolveInfo info :
+                getPackageManager()
+                        .queryIntentActivities(
+                                official, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)) {
+            if (info.activityInfo != null
+                    && "tv.danmaku.bili".equals(info.activityInfo.packageName)) {
+                official.setClassName(info.activityInfo.packageName, info.activityInfo.name);
+                break;
+            }
+        }
         try {
             startActivity(official);
         } catch (ActivityNotFoundException e) {

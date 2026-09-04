@@ -46,6 +46,53 @@ public class BiliSubtitleTest {
         return Video.from(new JSONObject("{\"bvid\":\"BV1xx411c7mD\",\"cid\":62131}"));
     }
 
+    @Test
+    public void removeWatchLaterPostsAidAndCsrfWithoutLeakingCookieInBody() throws Exception {
+        Video video = video();
+        video.aid = 117167932575111L;
+        BiliApi api =
+                api(
+                        "SESSDATA=session-only; bili_jct=0123456789abcdef0123456789abcdef",
+                        "{\"code\":0,\"data\":null}");
+        api.removeWatchLater(video, new TaskToken());
+        Request request = requests.get(0);
+        assertEquals("POST", request.method());
+        assertEquals("/x/v2/history/toview/del", request.url().encodedPath());
+        FormBody body = (FormBody) request.body();
+        assertEquals("aid", body.name(0));
+        assertEquals("117167932575111", body.value(0));
+        assertEquals("csrf", body.name(1));
+        assertEquals("0123456789abcdef0123456789abcdef", body.value(1));
+        assertFalse(body.value(0).contains("session-only"));
+        assertEquals(
+                "SESSDATA=session-only; bili_jct=0123456789abcdef0123456789abcdef",
+                request.header("Cookie"));
+    }
+
+    @Test
+    public void removeWatchLaterRequiresAidAndCsrf() throws Exception {
+        Video video = video();
+        BiliApi api = api("SESSDATA=session-only");
+        assertTrue(
+                assertThrows(IOException.class, () -> api.removeWatchLater(video, new TaskToken()))
+                        .getMessage()
+                        .contains("AV ID"));
+        video.aid = 123;
+        assertTrue(
+                assertThrows(IOException.class, () -> api.removeWatchLater(video, new TaskToken()))
+                        .getMessage()
+                        .contains("CSRF"));
+        assertTrue(requests.isEmpty());
+    }
+
+    @Test
+    public void cookieValueUsesExactName() {
+        assertEquals(
+                "right",
+                BiliApi.cookieValue("not_bili_jct=wrong; bili_jct=right; x=1", "bili_jct"));
+        assertEquals("", BiliApi.cookieValue("not_bili_jct=wrong", "bili_jct"));
+    }
+
     private String tracks(String url) throws Exception {
         return new JSONObject()
                 .put("code", 0)

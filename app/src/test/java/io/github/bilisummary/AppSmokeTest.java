@@ -64,9 +64,54 @@ public class AppSmokeTest {
                     java.util.List.of(
                             io.github.bilisummary.core.Video.from(
                                     new JSONObject(
-                                            "{\"bvid\":\"BV1xx411c7mD\",\"title\":\"测试\",\"pages\":[{\"cid\":1,\"page\":1},{\"cid\":2,\"page\":2}]}"))));
+                                            "{\"aid\":123,\"bvid\":\"BV1xx411c7mD\",\"title\":\"测试\",\"pages\":[{\"cid\":1,\"page\":1},{\"cid\":2,\"page\":2}]}"))));
             assertNotNull(find(area, "总结"));
+            assertNotNull(find(area, "从稍后再看移除"));
+            find(area, "从稍后再看移除").performClick();
+            assertNotNull(
+                    find(
+                            ShadowAlertDialog.getLatestAlertDialog().getWindow().getDecorView(),
+                            "从稍后再看移除？"));
             assertNull(find(area, "查看分 P / 总结"));
+        }
+    }
+
+    @Test
+    public void watchLaterOpensMatchingSavedSummary() throws Exception {
+        BiliApp app = (BiliApp) RuntimeEnvironment.getApplication();
+        app.store.clearHistory();
+        io.github.bilisummary.core.Video video =
+                io.github.bilisummary.core.Video.from(
+                        new JSONObject(
+                                "{\"aid\":123,\"bvid\":\"BV1xx411c7mD\",\"cid\":62131,\"title\":\"已总结视频\"}"));
+        JSONObject record =
+                new JSONObject()
+                        .put("protocol", io.github.bilisummary.core.Summary.PROTOCOL)
+                        .put("contentVersion", io.github.bilisummary.core.Summary.CONTENT_VERSION)
+                        .put("video", video.json())
+                        .put("transcript", "[T001 00:00] 原文")
+                        .put(
+                                "summary",
+                                new JSONObject()
+                                        .put("overview", "已有总结")
+                                        .put("chapters", new org.json.JSONArray())
+                                        .put("highlights", new org.json.JSONArray()));
+        app.store.put(record);
+        try (ActivityController<MainActivity> controller =
+                Robolectric.buildActivity(MainActivity.class).setup()) {
+            LinearLayout area = new LinearLayout(controller.get());
+            java.lang.reflect.Method render =
+                    MainActivity.class.getDeclaredMethod(
+                            "renderWatchList", LinearLayout.class, java.util.List.class);
+            render.setAccessible(true);
+            render.invoke(
+                    controller.get(), area, new java.util.ArrayList<>(java.util.List.of(video)));
+            assertNull(find(area, "总结"));
+            find(area, "查看总结").performClick();
+            assertEquals(record.toString(), app.record.toString());
+            assertFalse(app.running);
+        } finally {
+            app.store.clearHistory();
         }
     }
 

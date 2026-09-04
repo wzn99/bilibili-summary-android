@@ -1,20 +1,20 @@
 # 验证记录
 
-日期：2026-09-03。环境：Windows，项目内 JDK 17.0.18、SDK 35、Build Tools 35.0.0、Gradle 8.11.1 / AGP 8.9.2。
+日期：2026-09-05。环境：Windows，项目内 JDK 17.0.18、SDK 35、Build Tools 35.0.0、Gradle 8.11.1 / AGP 8.9.2。
 
 ## 已完成
 
 | 检查 | 结果 |
 | --- | --- |
-| `assembleDebug` | 成功，生成 1.0.3 测试签名 APK |
-| `testDebugUnitTest` | 57 项通过，0 失败、0 跳过 |
+| `assembleDebug` | 成功，生成 1.0.4 测试签名 APK |
+| `testDebugUnitTest` | 61 项通过，0 失败、0 跳过 |
 | `CoreTest` | 34 项：旧缓存复用边界、原文核对字段隔离、配置、URL、密钥导出排除、BV、分 P、锚点、转写时间偏移、SSE、取消、重采样、双端播放进度与整数溢出边界 |
-| `AppSmokeTest` | 9 项：旧记录原文展示及复制、游客启动、分享链接预填、设置及游客列表入口、Activity 重建、前台剪贴板弹窗及取消、底部文字居中、旧缓存亮点实际跳转 Intent、稍后再看「总结」按钮 |
-| `BiliSubtitleTest` | 14 项：BV/CID 错配拦截、缺失归属拒绝、截图视频 64 位 CID、视频元信息错配拦截、成功空列表后签名重试、备用接口、真正空列表、登录限制、过期会话、不完整元数据、无效字幕内容、URL/Cookie/Referer 边界、取消、转写提示及游客回退配置 |
+| `AppSmokeTest` | 10 项：稍后再看已有总结直达、删除确认、旧记录原文展示及复制、游客启动、分享链接预填、设置及游客列表入口、Activity 重建、前台剪贴板弹窗及取消、底部文字居中、旧缓存亮点实际跳转 Intent、稍后再看「总结」按钮 |
+| `BiliSubtitleTest` | 17 项：单条移除请求、CSRF/Cookie 精确边界、BV/CID 错配拦截、缺失归属拒绝、截图视频 64 位 CID、视频元信息错配拦截、成功空列表后签名重试、备用接口、真正空列表、登录限制、过期会话、不完整元数据、无效字幕内容、URL/Cookie/Referer 边界、取消、转写提示及游客回退配置 |
 | `lintDebug` | No issues found（0 错误、0 警告） |
 | `apksigner verify --verbose` | 通过 APK v2 签名校验 |
-| `aapt dump badging` | `io.github.bilisummary`，versionCode 4，versionName 1.0.3，minSdk 26，targetSdk 35，主入口有效 |
-| 覆盖安装签名 | 1.0.3 与 1.0.2 签名证书的 SHA-256 一致 |
+| `aapt dump badging` | `io.github.bilisummary`，versionCode 5，versionName 1.0.4，minSdk 26，targetSdk 35，主入口有效 |
+| 覆盖安装签名 | 1.0.4 与 1.0.3 签名证书的 SHA-256 一致 |
 | Gradle 分发包 | 本地 SHA-256 与官方校验文件一致，已写入 wrapper 配置 |
 
 公开接口只读探测（未使用 Cookie）：`BV1xx411c7mD` 的视频信息接口 code=0；字幕接口 code=0、0 条字幕；音频接口 code=0、2 条 DASH 音频流。仅确认该样例的匿名数据获取入口，不等于所有视频均可访问；没有上传视频内容到任何模型或转写服务。
@@ -24,10 +24,13 @@
 1.0.3 排查截图中的 `BV1BY4o6cEXE`：公开视频信息为「1M上下文的秘密 Sparse Attention, GQA, KV Cache」，CID 为 `41333097018`，时长 680 秒；匿名 unsigned WBI、signed WBI、legacy 三种请求均 code=0，返回的 BV/CID 正确，字幕列表为空。使用与应用相同的 UA/Referer 也为空。没有复现校园内容，没有证据确认是音频转写或稍后再看第一项导致。
 
 本次加固：非当前 BV 的视频信息立即报错；有字幕轨道时必须确认 BV/CID 一致，任何已知错配立即停止，不继续用错误文本总结；缓存复用要求当前内容版本及 BV/CID/page 匹配。旧历史保留并可查看/复制原文，原文查看只提取视频元信息、来源和当时保存的文本，不导出配置或凭据。新测试使用模拟响应验证边界，尚需用户手机中错误记录的原文以及重新生成结果，才能继续定位根因。
+1.0.4 的稍后再看删除实现对照当前公开接口资料：`POST /x/v2/history/toview/del`，表单包含 `aid` 与 Cookie 中 `bili_jct` 对应的 `csrf`。自动化测试使用拦截器验证请求方法、路径、64 位 AV ID、CSRF、Referer 与 Cookie 边界，没有操作真实 B 站列表。已有总结入口只接受内容版本、BV、CID、分 P 均匹配的本地记录。
+
+应用分身真机行为尚未验证。实现会将视频链接解析为当前用户空间中已安装 B 站的明确 Activity；这符合 Android 显式 Intent 的处理方式，但小米应用分身基于独立用户空间，厂商仍可强制显示跨用户选择器，普通第三方应用没有跨用户静默选择权限。
 APK SHA-256：
 
 ```text
-05a0a346d2987371d47e384948433f9212f4e81252a7be7e7a04add94de318cf
+56bf1397df8d5e84d68e8478bc87c6795f73feec06fb2e02fd79a792e0f91ad6
 ```
 
 ## 尚未完成的真机验证

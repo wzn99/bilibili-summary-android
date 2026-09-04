@@ -15,7 +15,7 @@ try {
     & $gradle --no-daemon --console=plain @tasks
     if ($LASTEXITCODE -ne 0) { throw 'Android build or checks failed.' }
     New-Item -ItemType Directory -Force 'release' | Out-Null
-    Copy-Item -LiteralPath 'app\build\outputs\apk\debug\app-debug.apk' -Destination 'release\bili-summary-1.0.3-debug.apk'
+    Copy-Item -LiteralPath 'app\build\outputs\apk\debug\app-debug.apk' -Destination 'release\bili-summary-1.0.4-debug.apk'
     Copy-Item -LiteralPath 'app\build\outputs\apk\debug\app-debug.apk' -Destination 'release\bili-summary-latest-debug.apk'
-    Write-Output 'APK: release\bili-summary-1.0.3-debug.apk'
+    Write-Output 'APK: release\bili-summary-1.0.4-debug.apk'
 } finally { Pop-Location }
