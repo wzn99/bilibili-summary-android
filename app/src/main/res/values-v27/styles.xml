@@ -3,4 +3,8 @@
         <item name="android:navigationBarColor">#FFFFFF</item>
         <item name="android:windowLightNavigationBar">true</item>
     </style>
+    <style name="AppThemeDark" parent="BaseAppThemeDark">
+        <item name="android:navigationBarColor">#121316</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
 </resources>

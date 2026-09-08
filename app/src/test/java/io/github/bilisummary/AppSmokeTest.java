@@ -22,6 +22,49 @@ import org.robolectric.shadows.ShadowAlertDialog;
 @Config(sdk = 28)
 public class AppSmokeTest {
     @Test
+    public void explicitDarkAppearanceAppliesPaletteAndSettingsSelection() throws Exception {
+        BiliApp app = (BiliApp) RuntimeEnvironment.getApplication();
+        io.github.bilisummary.core.Settings settings = app.store.settings();
+        settings.appearance = "dark";
+        app.store.save(settings);
+        try (ActivityController<MainActivity> controller =
+                Robolectric.buildActivity(MainActivity.class).setup()) {
+            View content = controller.get().findViewById(android.R.id.content);
+            View root = ((ViewGroup) content).getChildAt(0);
+            assertEquals(
+                    0xff121316,
+                    ((android.graphics.drawable.ColorDrawable) root.getBackground()).getColor());
+            assertEquals(0xff121316, controller.get().getWindow().getStatusBarColor());
+            findDescription(root, "设置").performClick();
+            Spinner appearance =
+                    (Spinner) findDescription(controller.get().getWindow().getDecorView(), "颜色模式");
+            assertNotNull(appearance);
+            assertEquals(2, appearance.getSelectedItemPosition());
+            assertEquals("深色", appearance.getSelectedItem().toString());
+        } finally {
+            settings.appearance = "system";
+            app.store.save(settings);
+        }
+    }
+
+    @Test
+    @Config(sdk = 28, qualifiers = "night")
+    public void systemAppearanceFollowsCurrentNightMode() throws Exception {
+        BiliApp app = (BiliApp) RuntimeEnvironment.getApplication();
+        io.github.bilisummary.core.Settings settings = app.store.settings();
+        settings.appearance = "system";
+        app.store.save(settings);
+        try (ActivityController<MainActivity> controller =
+                Robolectric.buildActivity(MainActivity.class).setup()) {
+            View content = controller.get().findViewById(android.R.id.content);
+            View root = ((ViewGroup) content).getChildAt(0);
+            assertEquals(
+                    0xff121316,
+                    ((android.graphics.drawable.ColorDrawable) root.getBackground()).getColor());
+        }
+    }
+
+    @Test
     public void oldResultCanShowOriginalTextForMismatchInvestigation() throws Exception {
         BiliApp app = (BiliApp) RuntimeEnvironment.getApplication();
         app.record =

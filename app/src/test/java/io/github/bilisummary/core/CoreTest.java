@@ -10,6 +10,19 @@ import java.util.*;
 
 public class CoreTest {
     @Test
+    public void appearanceModesNormalizeAndRoundTrip() throws Exception {
+        assertEquals("system", Settings.from(new JSONObject()).appearance);
+        assertEquals(
+                "system", Settings.from(new JSONObject().put("appearance", "invalid")).appearance);
+        Settings light = Settings.from(new JSONObject().put("appearance", "light"));
+        assertEquals("light", light.appearance);
+        assertEquals("light", light.json(false).getString("appearance"));
+        Settings dark = Settings.from(new JSONObject().put("appearance", "dark"));
+        assertEquals("dark", dark.appearance);
+        assertEquals("dark", dark.json(false).getString("appearance"));
+    }
+
+    @Test
     public void cacheRequiresCurrentContentVersionAndMatchingVideoAndPage() throws Exception {
         Video requested =
                 Video.from(

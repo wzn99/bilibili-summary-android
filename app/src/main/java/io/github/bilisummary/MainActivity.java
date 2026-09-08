@@ -36,13 +36,18 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
     private final Set<String> selected = new LinkedHashSet<>();
     private final Map<String, EditText> settingFields = new LinkedHashMap<>();
     private CheckBox consent, clipboardSetting;
-    private Spinner provider;
+    private Spinner provider, appearance;
     private String exportText = "";
 
     @Override
     public void onCreate(Bundle state) {
-        super.onCreate(state);
         app = (BiliApp) getApplication();
+        try {
+            applyTheme(this, app.store.settings().appearance);
+        } catch (Exception e) {
+            applyTheme(this, "system");
+        }
+        super.onCreate(state);
         if (state != null) {
             app.tab = state.getInt("tab", 0);
             app.input = state.getString("input", app.input);
@@ -190,7 +195,7 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         nav = row(this);
         nav.setPadding(dp(this, 12), dp(this, 10), dp(this, 12), dp(this, 10));
-        nav.setBackgroundColor(WHITE);
+        nav.setBackgroundColor(SURFACE);
         String[] labels = {"总结", "稍后再看", "历史", "设置"};
         for (int i = 0; i < 4; i++) {
             final int n = i;
@@ -762,6 +767,21 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
             s = new Settings();
             body.addView(text(this, BiliApp.safeError(e), 14, ACCENT, false));
         }
+        LinearLayout appearanceCard = card(this, body);
+        appearanceCard.addView(text(this, "外观", 19, INK, true));
+        gap(appearanceCard, 8);
+        appearanceCard.addView(text(this, "选择应用使用的颜色模式。", 12, MUTED, false));
+        gap(appearanceCard, 10);
+        appearance = new Spinner(this);
+        appearance.setContentDescription("颜色模式");
+        appearance.setAdapter(
+                new ArrayAdapter<>(
+                        this,
+                        android.R.layout.simple_spinner_dropdown_item,
+                        new String[] {"跟随系统", "浅色", "深色"}));
+        appearance.setSelection(
+                s.appearance.equals("light") ? 1 : s.appearance.equals("dark") ? 2 : 0);
+        appearanceCard.addView(appearance, new LinearLayout.LayoutParams(-1, dp(this, 52)));
         LinearLayout summary = card(this, body);
         summary.addView(text(this, "总结服务", 19, INK, true));
         gap(summary, 18);
@@ -934,7 +954,7 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
         body.addView(
                 text(
                         this,
-                        "B站总结 1.0.4  ·  Android 8.0+\n"
+                        "B站总结 1.0.5  ·  Android 8.0+\n"
                                 + "基于 B站视频总结助手 0.24.8 的核心流程开发。\n"
                                 + "总结时请保持应用在前台；离开应用会取消本地任务。",
                         12,
@@ -961,19 +981,26 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
                                 ? "dashscope_filetrans"
                                 : "openai_compatible")
                 .put("providerDataConsent", consent.isChecked())
-                .put("clipboardDetection", clipboardSetting.isChecked());
+                .put("clipboardDetection", clipboardSetting.isChecked())
+                .put(
+                        "appearance",
+                        appearance.getSelectedItemPosition() == 1
+                                ? "light"
+                                : appearance.getSelectedItemPosition() == 2 ? "dark" : "system");
         return Settings.from(j);
     }
 
     private void saveSettings() {
         try {
+            String previousAppearance = app.store.settings().appearance;
             Settings s = formSettings();
             s.chatEndpoint();
             s.transcriptionEndpoint();
             app.store.save(s);
             hideKeyboard();
             toast("设置已保存");
-            render();
+            if (!previousAppearance.equals(s.appearance)) recreate();
+            else render();
         } catch (Exception e) {
             toast(BiliApp.safeError(e));
         }

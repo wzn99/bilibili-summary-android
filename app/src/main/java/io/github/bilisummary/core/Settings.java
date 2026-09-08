@@ -10,6 +10,7 @@ public final class Settings {
     public String transcriptionProvider = "openai_compatible", transcriptionApiKey = "";
     public String transcriptionBaseUrl = "https://openrouter.ai/api/v1/audio/transcriptions";
     public String transcriptionModel = "openai/whisper-large-v3-turbo";
+    public String appearance = "system";
     public int chunkSeconds = 300,
             requestTimeout = 180,
             pollInterval = 5,
@@ -29,6 +30,9 @@ public final class Settings {
         s.transcriptionBaseUrl = trim(j.optString("transcriptionBaseUrl", s.transcriptionBaseUrl));
         s.transcriptionModel = j.optString("transcriptionModel", s.transcriptionModel).trim();
         s.transcriptionApiKey = key(j.optString("transcriptionApiKey"));
+        String appearance = j.optString("appearance", "system");
+        s.appearance =
+                appearance.equals("light") || appearance.equals("dark") ? appearance : "system";
         if (s.transcriptionProvider.equals("dashscope_filetrans")
                 && s.transcriptionBaseUrl.equals(
                         "https://openrouter.ai/api/v1/audio/transcriptions")
@@ -73,6 +77,7 @@ public final class Settings {
                         .put("transcriptionPollIntervalSeconds", pollInterval)
                         .put("transcriptionPollTimeoutSeconds", pollTimeout)
                         .put("maxTranscriptChars", maxTranscriptChars)
+                        .put("appearance", appearance)
                         .put("providerDataConsent", consent)
                         .put("clipboardDetection", clipboard);
         if (secrets) j.put("apiKey", apiKey).put("transcriptionApiKey", transcriptionApiKey);

@@ -1,19 +1,50 @@
 package io.github.bilisummary;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.view.*;
 import android.widget.*;
 
 final class Ui {
-    static final int BG = 0xffF8F7F4,
-            INK = 0xff252A32,
-            MUTED = 0xff7C828B,
-            ACCENT = 0xffDE5B78,
-            PINK = 0xffFCECF0,
-            LINE = 0xffEBE9E6,
-            WHITE = 0xffffffff;
+    static int BG, INK, MUTED, ACCENT, PINK, LINE, SURFACE, ON_ACCENT;
+
+    static boolean applyTheme(Activity activity, String appearance) {
+        boolean dark = configure(activity, appearance);
+        activity.setTheme(dark ? R.style.AppThemeDark : R.style.AppTheme);
+        return dark;
+    }
+
+    static boolean configure(Context context, String appearance) {
+        boolean dark =
+                "dark".equals(appearance)
+                        || ("system".equals(appearance)
+                                && (context.getResources().getConfiguration().uiMode
+                                                & Configuration.UI_MODE_NIGHT_MASK)
+                                        == Configuration.UI_MODE_NIGHT_YES);
+        if (dark) {
+            BG = 0xff121316;
+            INK = 0xffF4F1EE;
+            MUTED = 0xffA9AFB8;
+            ACCENT = 0xffF17896;
+            PINK = 0xff3A222B;
+            LINE = 0xff30343A;
+            SURFACE = 0xff1D2025;
+            ON_ACCENT = 0xffffffff;
+        } else {
+            BG = 0xffF8F7F4;
+            INK = 0xff252A32;
+            MUTED = 0xff7C828B;
+            ACCENT = 0xffDE5B78;
+            PINK = 0xffFCECF0;
+            LINE = 0xffEBE9E6;
+            SURFACE = 0xffffffff;
+            ON_ACCENT = 0xffffffff;
+        }
+        return dark;
+    }
 
     static int dp(Context c, float n) {
         return Math.round(c.getResources().getDisplayMetrics().density * n);
@@ -52,7 +83,7 @@ final class Ui {
     static LinearLayout card(Context c, LinearLayout parent) {
         LinearLayout l = column(c);
         l.setPadding(dp(c, 20), dp(c, 20), dp(c, 20), dp(c, 20));
-        l.setBackground(shape(WHITE, 22, c));
+        l.setBackground(shape(SURFACE, 22, c));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.bottomMargin = dp(c, 16);
         parent.addView(l, p);
@@ -65,7 +96,7 @@ final class Ui {
     }
 
     static TextView button(Context c, String label, boolean primary, Runnable click) {
-        TextView b = text(c, label, 15, primary ? WHITE : ACCENT, true);
+        TextView b = text(c, label, 15, primary ? ON_ACCENT : ACCENT, true);
         b.setGravity(Gravity.CENTER);
         b.setMinHeight(dp(c, 48));
         b.setPadding(dp(c, 16), dp(c, 12), dp(c, 16), dp(c, 12));

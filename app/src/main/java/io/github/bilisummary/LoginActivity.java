@@ -23,17 +23,24 @@ public final class LoginActivity extends Activity {
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     public void onCreate(Bundle state) {
+        try {
+            Ui.applyTheme(this, ((BiliApp) getApplication()).store.settings().appearance);
+        } catch (Exception e) {
+            Ui.applyTheme(this, "system");
+        }
         super.onCreate(state);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xffF8F7F4);
+        root.setBackgroundColor(Ui.BG);
         root.setFitsSystemWindows(true);
         status = new TextView(this);
         status.setText("在 B 站官方页面完成登录后，点击下方按钮。");
         status.setTextSize(15);
+        status.setTextColor(Ui.INK);
         status.setPadding(24, 24, 24, 24);
         root.addView(status);
         web = new WebView(this);
+        web.setBackgroundColor(Ui.BG);
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setAllowFileAccess(false);

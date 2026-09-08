@@ -9,4 +9,16 @@
         <item name="android:windowBackground">#F8F7F4</item>
     </style>
     <style name="AppTheme" parent="BaseAppTheme" />
+
+    <style name="BaseAppThemeDark" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#F17896</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">#121316</item>
+        <item name="android:navigationBarColor">#121316</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">#121316</item>
+    </style>
+
+    <style name="AppThemeDark" parent="BaseAppThemeDark" />
 </resources>
