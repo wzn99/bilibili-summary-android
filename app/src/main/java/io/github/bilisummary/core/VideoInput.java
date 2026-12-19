@@ -14,6 +14,12 @@ public final class VideoInput {
         return m.find() ? "BV" + m.group(1).substring(2) : "";
     }
 
+    public static String clipboardTarget(String text) {
+        String id = bvid(text);
+        int part = page(text);
+        return !id.isEmpty() && part > 1 ? id + "?p=" + part : id;
+    }
+
     public static String shortUrl(String text) {
         Matcher m = SHORT.matcher(text == null ? "" : text);
         return m.find() ? m.group() : "";

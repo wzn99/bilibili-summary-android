@@ -4,6 +4,8 @@ ee2cf82a0bfed9f574704775838c894fbbab9c8bdcf345f03e97e4e3e1c3d8e4  bili-summary-1
 05a0a346d2987371d47e384948433f9212f4e81252a7be7e7a04add94de318cf  bili-summary-1.0.3-debug.apk
 56bf1397df8d5e84d68e8478bc87c6795f73feec06fb2e02fd79a792e0f91ad6  bili-summary-1.0.4-debug.apk
 4489c4b145f9abb891a03411e0bc6646c806cdc9d4f77628b6d6503d8efa7e92  bili-summary-1.0.5-debug.apk
-4489c4b145f9abb891a03411e0bc6646c806cdc9d4f77628b6d6503d8efa7e92  bili-summary-latest-debug.apk
 3dc81ba8b17f5d88649d58008534ca8f1738b389590ccde2cf36f6e8030aab52  bili-summary-1.0.4-source.zip
 e2fe033cca79196b71ec1f502cfcfbf903e95324d82fa5388312bffa9a6f71cc  bili-summary-1.0.5-source.zip
+e9599ceb29811c0f788e6c1eb73da3216a5219fbb9c50acccd7f5a2d5649e988  bili-summary-1.1.0-debug.apk
+e9599ceb29811c0f788e6c1eb73da3216a5219fbb9c50acccd7f5a2d5649e988  bili-summary-latest-debug.apk
+3ddfe99fbe81855d3c038c05bfe8674b43fefab424713bc1ed17e1abc5562839  bili-summary-1.1.0-source.zip

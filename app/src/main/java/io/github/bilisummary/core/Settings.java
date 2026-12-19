@@ -7,9 +7,22 @@ import java.net.URI;
 /** The single normalization boundary, ported from extension 0.24.8. */
 public final class Settings {
     public String baseUrl = "https://api.deepseek.com", model = "deepseek-v4-flash", apiKey = "";
-    public String transcriptionProvider = "openai_compatible", transcriptionApiKey = "";
-    public String transcriptionBaseUrl = "https://openrouter.ai/api/v1/audio/transcriptions";
-    public String transcriptionModel = "openai/whisper-large-v3-turbo";
+    public String transcriptionProvider = "dashscope_filetrans", transcriptionApiKey = "";
+    public String transcriptionBaseUrl, transcriptionModel;
+
+    public Settings() {
+        dashscopePreset();
+    }
+
+    public boolean useTemporaryUpload() {
+        if (!"dashscope_filetrans".equals(transcriptionProvider)) return false;
+        URI endpoint = URI.create(transcriptionEndpoint());
+        String host = endpoint.getHost().toLowerCase(java.util.Locale.ROOT);
+        return (endpoint.getPort() == -1 || endpoint.getPort() == 443)
+                && (host.equals("dashscope.aliyuncs.com")
+                        || host.matches("[a-z0-9-]+[.]cn-beijing[.]maas[.]aliyuncs[.]com"));
+    }
+
     public String appearance = "system";
     public int chunkSeconds = 300,
             requestTimeout = 180,
@@ -23,10 +36,16 @@ public final class Settings {
         s.baseUrl = trim(j.optString("baseUrl", s.baseUrl));
         s.model = j.optString("model", s.model).trim();
         s.apiKey = key(j.optString("apiKey"));
-        s.transcriptionProvider =
-                "dashscope_filetrans".equals(j.optString("transcriptionProvider"))
-                        ? "dashscope_filetrans"
-                        : "openai_compatible";
+        boolean legacy =
+                j.has("transcriptionBaseUrl")
+                        || j.has("transcriptionModel")
+                        || !j.optString("transcriptionApiKey").trim().isEmpty();
+        if (!"dashscope_filetrans"
+                .equals(
+                        j.optString(
+                                "transcriptionProvider",
+                                legacy ? "openai_compatible" : "dashscope_filetrans")))
+            s.openAiPreset();
         s.transcriptionBaseUrl = trim(j.optString("transcriptionBaseUrl", s.transcriptionBaseUrl));
         s.transcriptionModel = j.optString("transcriptionModel", s.transcriptionModel).trim();
         s.transcriptionApiKey = key(j.optString("transcriptionApiKey"));
@@ -41,7 +60,8 @@ public final class Settings {
         if (s.transcriptionProvider.equals("openai_compatible")
                 && s.transcriptionBaseUrl.equals(
                         "https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription")
-                && s.transcriptionModel.equals("qwen-audio-3.0-asr-flash-filetrans"))
+                && (s.transcriptionModel.equals("qwen-audio-3.0-asr-flash-filetrans")
+                        || s.transcriptionModel.equals("qwen-audio-3.1-asr-flash-filetrans")))
             s.openAiPreset();
         s.chunkSeconds = clamp(j, "transcriptionChunkSeconds", 60, 3600, 300);
         s.requestTimeout = clamp(j, "transcriptionRequestTimeoutSeconds", 30, 3600, 180);
@@ -54,12 +74,14 @@ public final class Settings {
     }
 
     public void dashscopePreset() {
+        transcriptionProvider = "dashscope_filetrans";
         transcriptionBaseUrl =
                 "https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription";
-        transcriptionModel = "qwen-audio-3.0-asr-flash-filetrans";
+        transcriptionModel = "qwen-audio-3.1-asr-flash-filetrans";
     }
 
     public void openAiPreset() {
+        transcriptionProvider = "openai_compatible";
         transcriptionBaseUrl = "https://openrouter.ai/api/v1/audio/transcriptions";
         transcriptionModel = "openai/whisper-large-v3-turbo";
     }

@@ -25,7 +25,7 @@ public final class Transcriber {
     public Transcript run(List<String> urls, TaskToken token, Consumer<String> progress)
             throws Exception {
         s.validateTranscription();
-        if (s.transcriptionProvider.equals("dashscope_filetrans"))
+        if (s.transcriptionProvider.equals("dashscope_filetrans") && !s.useTemporaryUpload())
             return dashscope(urls.get(0), token, progress);
         File source = File.createTempFile("bili-audio-", ".media", temp);
         try {
@@ -42,6 +42,11 @@ public final class Transcriber {
                 }
             }
             if (!downloaded) throw new IOException("所有音频线路均下载失败，请稍后重试或重新登录。");
+            if (s.useTemporaryUpload()) {
+                progress.accept("正在上传原始音轨至百炼临时存储…");
+                String audio = uploadTemporary(source, token);
+                return dashscope(audio, token, progress);
+            }
             progress.accept("正在准备音频分片…");
             Transcript transcript = new Transcript();
             transcript.source = "音频转写";
@@ -94,6 +99,49 @@ public final class Transcriber {
                 t);
     }
 
+    private String uploadTemporary(File source, TaskToken t) throws Exception {
+        HttpUrl policyUrl =
+                HttpUrl.get(s.transcriptionEndpoint())
+                        .newBuilder()
+                        .encodedPath("/api/v1/uploads")
+                        .addQueryParameter("action", "getPolicy")
+                        .addQueryParameter("model", s.transcriptionModel)
+                        .build();
+        JSONObject data =
+                net.json(
+                                Net.request(policyUrl.toString())
+                                        .header("Authorization", "Bearer " + s.transcriptionApiKey)
+                                        .build(),
+                                t)
+                        .getJSONObject("data");
+        String host = "https://dashscope-file-mgr.oss-cn-beijing.aliyuncs.com";
+        if (!host.equals(data.optString("upload_host").replaceAll("/+$", ""))
+                || !"private".equals(data.optString("x_oss_object_acl"))
+                || data.optString("upload_dir").isEmpty()) {
+            throw new IOException("百炼未返回有效的北京区私有上传凭证，请检查服务地域。");
+        }
+        String name = UUID.randomUUID() + ".m4a";
+        String key = data.getString("upload_dir") + "/" + name;
+        RequestBody form =
+                new MultipartBody.Builder()
+                        .setType(MultipartBody.FORM)
+                        .addFormDataPart("OSSAccessKeyId", data.getString("oss_access_key_id"))
+                        .addFormDataPart("Signature", data.getString("signature"))
+                        .addFormDataPart("policy", data.getString("policy"))
+                        .addFormDataPart("x-oss-object-acl", "private")
+                        .addFormDataPart(
+                                "x-oss-forbid-overwrite", data.getString("x_oss_forbid_overwrite"))
+                        .addFormDataPart("key", key)
+                        .addFormDataPart("success_action_status", "200")
+                        .addFormDataPart(
+                                "file",
+                                name,
+                                RequestBody.create(source, MediaType.get("audio/mp4")))
+                        .build();
+        net.execute(Net.request(host).post(form).build(), t, res -> null);
+        return "oss://" + key;
+    }
+
     private Transcript dashscope(String audio, TaskToken t, Consumer<String> progress)
             throws Exception {
         String endpoint = s.transcriptionEndpoint();
@@ -104,23 +152,27 @@ public final class Transcriber {
                         .put(
                                 "input",
                                 new JSONObject().put("file_urls", new JSONArray().put(audio)));
+        Request.Builder submit =
+                Net.request(endpoint)
+                        .header("Authorization", "Bearer " + s.transcriptionApiKey)
+                        .header("X-DashScope-Async", "enable");
+        if (s.useTemporaryUpload()) submit.header("X-DashScope-OssResourceResolve", "enable");
         JSONObject response =
-                net.json(
-                        Net.request(endpoint)
-                                .header("Authorization", "Bearer " + s.transcriptionApiKey)
-                                .header("X-DashScope-Async", "enable")
-                                .post(RequestBody.create(payload.toString(), Net.JSON))
-                                .build(),
-                        t);
+                net.json(submit.post(RequestBody.create(payload.toString(), Net.JSON)).build(), t);
         JSONObject output = response.optJSONObject("output");
         String id = output == null ? "" : output.optString("task_id");
         if (id.isEmpty()) throw new IOException("转写服务没有返回任务编号，请检查模型和转写服务配置。");
         HttpUrl task =
-                HttpUrl.get(endpoint).newBuilder().encodedPath("/api/v1/tasks/" + id).build();
+                HttpUrl.get(endpoint)
+                        .newBuilder()
+                        .encodedPath("/api/v1/tasks")
+                        .addPathSegment(id)
+                        .build();
         long start = System.nanoTime();
         while ((System.nanoTime() - start) / 1_000_000_000L < s.pollTimeout) {
-            t.sleep(s.pollInterval);
-            progress.accept("正在等待云端转写完成…");
+            long elapsed = (System.nanoTime() - start) / 1_000_000_000L;
+            t.sleep(elapsed < 15 ? Math.min(2, s.pollInterval) : s.pollInterval);
+            t.check();
             JSONObject r =
                     net.json(
                             Net.request(task.toString())
@@ -130,11 +182,34 @@ public final class Transcriber {
             JSONObject o = r.optJSONObject("output");
             if (o == null) throw new IOException("转写状态响应无效。");
             String status = o.optString("task_status");
-            if (status.equals("SUCCEEDED")) return dashscopeResult(o, t);
+            if (status.equals("PENDING") || status.equals("RUNNING")) {
+                progress.accept(
+                        (status.equals("PENDING") ? "正在排队" : "正在转写")
+                                + " · 已等待 "
+                                + (System.nanoTime() - start) / 1_000_000_000L
+                                + " 秒");
+                continue;
+            }
+            checkFile(o);
+            if (status.equals("SUCCEEDED")) {
+                progress.accept("正在读取转写结果…");
+                return dashscopeResult(o, t);
+            }
             if (status.equals("FAILED") || status.equals("CANCELED"))
                 throw new IOException("云端转写失败或取消。若音频被拒绝访问，请改用 OpenAI 兼容上传模式。");
         }
         throw new IOException("转写等待超时，可在设置中增加等待时间。");
+    }
+
+    private void checkFile(JSONObject data) throws IOException {
+        if (data.optString("code").contains("FILE_403_FORBIDDEN")
+                || data.optString("message").contains("FILE_403_FORBIDDEN"))
+            throw new IOException(
+                    s.useTemporaryUpload()
+                            ? "百炼无法读取临时音轨（403），请确认使用北京地域的密钥和服务地址。"
+                            : "服务无法读取 B 站直链（403），请改用百炼北京区预设或 OpenAI 兼容上传。");
+        if ("FAILED".equals(data.optString("subtask_status")))
+            throw new IOException("文件转写失败，请检查音频和模型设置。");
     }
 
     private Transcript dashscopeResult(JSONObject output, TaskToken t) throws Exception {
@@ -143,7 +218,9 @@ public final class Transcriber {
         JSONArray items = output.optJSONArray("results");
         if (items != null)
             for (int i = 0; i < items.length(); i++) {
+                t.check();
                 JSONObject item = items.getJSONObject(i);
+                checkFile(item);
                 JSONObject nested = item.optJSONObject("output");
                 if (nested != null) item = nested;
                 if (item.has("transcription_url")) {

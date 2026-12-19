@@ -10,6 +10,31 @@ import java.util.*;
 
 public class CoreTest {
     @Test
+    public void clipboardPreservesPart() {
+        assertEquals(
+                "BV1xx411c7mD?p=3",
+                VideoInput.clipboardTarget(
+                        "分享 https://www.bilibili.com/video/BV1xx411c7mD/?p=3&t=50"));
+        assertEquals("", VideoInput.clipboardTarget("https://example.org/?p=3"));
+    }
+
+    @Test
+    public void questionUsesRelevantAnchoredContext() throws Exception {
+        StringBuilder source = new StringBuilder();
+        for (int i = 0; i < 2000; i++)
+            source.append("[T" + i + " 00:00] " + (i == 1850 ? "量子传感器" : "背景和介绍") + "\n");
+        String excerpt = QuestionContext.excerpt(source.toString(), "量子传感器如何工作");
+        assertTrue(excerpt.length() <= 16000);
+        assertTrue(excerpt.contains("[T1850 00:00] 量子传感器"));
+        assertTrue(
+                excerpt.indexOf("T1849") >= 0
+                        && excerpt.indexOf("T1849") < excerpt.indexOf("T1851"));
+        String sampled = QuestionContext.excerpt(source.toString(), "什么结论");
+        assertTrue(sampled.contains("T0 ") && sampled.contains("T1999 "));
+        assertEquals("短视频", QuestionContext.excerpt("短视频", "测试"));
+    }
+
+    @Test
     public void appearanceModesNormalizeAndRoundTrip() throws Exception {
         assertEquals("system", Settings.from(new JSONObject()).appearance);
         assertEquals(
@@ -192,7 +217,7 @@ public class CoreTest {
     public void mismatchedPresetsAndCustomValues() throws Exception {
         Settings s =
                 Settings.from(new JSONObject().put("transcriptionProvider", "dashscope_filetrans"));
-        assertEquals("qwen-audio-3.0-asr-flash-filetrans", s.transcriptionModel);
+        assertEquals("qwen-audio-3.1-asr-flash-filetrans", s.transcriptionModel);
         Settings c =
                 Settings.from(
                         new JSONObject()

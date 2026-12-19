@@ -29,6 +29,52 @@ public final class BiliApp extends Application {
     public int tab;
     public String lastClipboard = "";
 
+    // Only the latest successful transcription is retained in memory. Recheck playback first.
+    private volatile RecentTranscript recent;
+
+    private record RecentTranscript(List<String> identity, long created, Transcript transcript) {}
+
+    public void clearTranscript() {
+        recent = null;
+    }
+
+    private Transcript transcribe(
+            Video video,
+            Settings settings,
+            Net net,
+            BiliApi bili,
+            TaskToken token,
+            java.util.function.Consumer<String> progress)
+            throws Exception {
+        progress.accept("正在获取音频地址…");
+        List<String> urls = bili.audio(video, settings.useTemporaryUpload(), token);
+        token.check();
+        List<String> identity =
+                Arrays.asList(
+                        video.key(),
+                        String.valueOf(video.page),
+                        String.valueOf(video.duration),
+                        settings.transcriptionProvider,
+                        settings.transcriptionEndpoint(),
+                        settings.transcriptionModel,
+                        String.valueOf(settings.effectiveChunkSeconds()));
+        RecentTranscript hit = recent;
+        if (hit != null
+                && hit.identity.equals(identity)
+                && System.nanoTime() - hit.created < TimeUnit.HOURS.toNanos(1)) {
+            progress.accept("正在复用本次会话的转写…");
+            return hit.transcript;
+        }
+        Transcript result =
+                new Transcriber(net, settings, getCacheDir()).run(urls, token, progress);
+        token.check();
+        if (!result.lines.isEmpty()
+                && result.lines.size() <= 15000
+                && result.lines.stream().mapToLong(line -> line.text().length()).sum() <= 300000)
+            recent = new RecentTranscript(identity, System.nanoTime(), result);
+        return result;
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
@@ -100,6 +146,7 @@ public final class BiliApp extends Application {
                                 queue.size() > 1
                                         ? "[" + (index + 1) + "/" + queue.size() + "] "
                                         : "";
+                        String stage = "读取视频信息";
                         try {
                             Settings settings = store.settings();
                             Net net = new Net(settings.requestTimeout);
@@ -124,6 +171,7 @@ public final class BiliApp extends Application {
                                         });
                                 continue;
                             }
+                            stage = "读取字幕";
                             settings.validateSummary();
                             post(token, () -> status = prefix + "正在读取字幕 · " + video.title);
                             Transcript transcript;
@@ -136,21 +184,19 @@ public final class BiliApp extends Application {
                                 transcript = new Transcript();
                             }
                             if (transcript.lines.isEmpty()) {
+                                stage = "音频转写";
                                 settings.validateTranscription(subtitleReason);
                                 transcript =
-                                        new Transcriber(net, settings, getCacheDir())
-                                                .run(
-                                                        bili.audio(video, token),
-                                                        token,
-                                                        text ->
-                                                                post(
-                                                                        token,
-                                                                        () ->
-                                                                                status =
-                                                                                        prefix
-                                                                                                + text));
+                                        transcribe(
+                                                video,
+                                                settings,
+                                                net,
+                                                bili,
+                                                token,
+                                                text -> post(token, () -> status = prefix + text));
                             }
                             token.check();
+                            stage = "生成总结";
                             transcript.build(settings.maxTranscriptChars);
                             post(token, () -> status = prefix + "正在生成总结…");
                             StringBuilder partial = new StringBuilder();
@@ -187,6 +233,7 @@ public final class BiliApp extends Application {
                                             .put("transcript", transcript.text)
                                             .put("qa", new JSONArray());
                             token.check();
+                            stage = "保存总结";
                             store.put(result);
                             success++;
                             last = result;
@@ -199,7 +246,7 @@ public final class BiliApp extends Application {
                                     });
                         } catch (Exception e) {
                             if (token.isCanceled()) return;
-                            String reason = safeError(e);
+                            String reason = stage + "失败 · " + safeError(e);
                             failures.add(VideoInput.bvid(queue.get(index)) + "：" + reason);
                             if (queue.size() == 1) post(token, () -> error = reason);
                         }

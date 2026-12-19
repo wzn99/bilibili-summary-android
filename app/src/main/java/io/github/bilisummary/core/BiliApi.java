@@ -214,7 +214,7 @@ public final class BiliApi {
         throw new IOException("已找到字幕，但未能读取字幕内容，请稍后重试。", error);
     }
 
-    public List<String> audio(Video v, TaskToken t) throws Exception {
+    public List<String> audio(Video v, boolean audioOnly, TaskToken t) throws Exception {
         JSONObject d =
                 data(
                         request(
@@ -223,19 +223,33 @@ public final class BiliApi {
                                         + "&cid="
                                         + v.cid,
                                 t));
+        return audioUrls(d, audioOnly);
+    }
+
+    static List<String> audioUrls(JSONObject d, boolean audioOnly) throws Exception {
         LinkedHashSet<String> urls = new LinkedHashSet<>();
         JSONObject dash = d.optJSONObject("dash");
         JSONArray audio = dash == null ? null : dash.optJSONArray("audio");
+        List<JSONObject> tracks = new ArrayList<>();
         if (audio != null)
             for (int i = 0; i < audio.length(); i++) {
-                JSONObject item = audio.optJSONObject(i);
-                if (item == null) continue;
-                addUrl(urls, item.optString("baseUrl", item.optString("base_url")));
-                JSONArray backup = item.optJSONArray("backupUrl");
-                if (backup == null) backup = item.optJSONArray("backup_url");
-                if (backup != null)
-                    for (int k = 0; k < backup.length(); k++) addUrl(urls, backup.optString(k));
+                JSONObject track = audio.optJSONObject(i);
+                if (track == null) continue;
+                String mime = track.optString("mimeType", track.optString("mime_type"));
+                if (!audioOnly || mime.equalsIgnoreCase("audio/mp4")) tracks.add(track);
             }
+        tracks.sort(Comparator.comparingInt(a -> a.optInt("bandwidth", Integer.MAX_VALUE)));
+        for (JSONObject item : tracks) {
+            addUrl(urls, item.optString("baseUrl", item.optString("base_url")));
+            JSONArray backup = item.optJSONArray("backupUrl");
+            if (backup == null) backup = item.optJSONArray("backup_url");
+            if (backup != null)
+                for (int k = 0; k < backup.length(); k++) addUrl(urls, backup.optString(k));
+        }
+        if (audioOnly) {
+            if (urls.isEmpty()) throw new IOException("没有独立 M4A 音轨，请改用 OpenAI 兼容上传模式。");
+            return new ArrayList<>(urls);
+        }
         // Progressive MP4/FLV streams are decoded by MediaExtractor as a fallback.
         JSONArray durl = d.optJSONArray("durl");
         // Multiple durl entries are consecutive media segments, NOT backup URLs.

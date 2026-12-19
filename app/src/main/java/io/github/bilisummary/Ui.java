@@ -9,7 +9,7 @@ import android.view.*;
 import android.widget.*;
 
 final class Ui {
-    static int BG, INK, MUTED, ACCENT, PINK, LINE, SURFACE, ON_ACCENT;
+    static int BG, INK, MUTED, ACCENT, TINT, LINE, SURFACE, ON_ACCENT;
 
     static boolean applyTheme(Activity activity, String appearance) {
         boolean dark = configure(activity, appearance);
@@ -26,20 +26,20 @@ final class Ui {
                                         == Configuration.UI_MODE_NIGHT_YES);
         if (dark) {
             BG = 0xff121316;
-            INK = 0xffF4F1EE;
+            INK = 0xffF1F2F4;
             MUTED = 0xffA9AFB8;
-            ACCENT = 0xffF17896;
-            PINK = 0xff3A222B;
+            ACCENT = 0xff59CFFF;
+            TINT = 0xff123545;
             LINE = 0xff30343A;
-            SURFACE = 0xff1D2025;
-            ON_ACCENT = 0xffffffff;
+            SURFACE = 0xff191A1D;
+            ON_ACCENT = 0xff102028;
         } else {
-            BG = 0xffF8F7F4;
-            INK = 0xff252A32;
-            MUTED = 0xff7C828B;
-            ACCENT = 0xffDE5B78;
-            PINK = 0xffFCECF0;
-            LINE = 0xffEBE9E6;
+            BG = 0xffF5F6F8;
+            INK = 0xff17181A;
+            MUTED = 0xff626975;
+            ACCENT = 0xff0078A5;
+            TINT = 0xffE3F5FC;
+            LINE = 0xffE3E6EB;
             SURFACE = 0xffffffff;
             ON_ACCENT = 0xffffffff;
         }
@@ -83,7 +83,9 @@ final class Ui {
     static LinearLayout card(Context c, LinearLayout parent) {
         LinearLayout l = column(c);
         l.setPadding(dp(c, 20), dp(c, 20), dp(c, 20), dp(c, 20));
-        l.setBackground(shape(SURFACE, 22, c));
+        GradientDrawable frame = shape(SURFACE, 16, c);
+        frame.setStroke(Math.max(1, dp(c, 0.75f)), LINE);
+        l.setBackground(frame);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.bottomMargin = dp(c, 16);
         parent.addView(l, p);
@@ -100,7 +102,7 @@ final class Ui {
         b.setGravity(Gravity.CENTER);
         b.setMinHeight(dp(c, 48));
         b.setPadding(dp(c, 16), dp(c, 12), dp(c, 16), dp(c, 12));
-        b.setBackground(shape(primary ? ACCENT : PINK, 14, c));
+        b.setBackground(shape(primary ? ACCENT : TINT, 12, c));
         b.setOnClickListener(v -> click.run());
         b.setFocusable(true);
         return b;
@@ -121,12 +123,12 @@ final class Ui {
         e.setBackground(shape(BG, 12, c));
         e.setText(value);
         if (secret) {
-            // Password input variations can trigger vendor "secure keyboards", which commonly
-            // disable clipboard paste. API keys remain visible here so they can be pasted and
-            // checked before saving; Store encrypts them at rest with Android Keystore.
+            // Hide keys without invoking vendor keyboards that disable pasting.
             e.setInputType(
                     android.text.InputType.TYPE_CLASS_TEXT
                             | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            e.setTransformationMethod(
+                    android.text.method.PasswordTransformationMethod.getInstance());
             e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
             e.setSaveEnabled(false);
         } else
@@ -141,7 +143,7 @@ final class Ui {
     static TextView tag(Context c, String value) {
         TextView t = text(c, value, 11, ACCENT, true);
         t.setPadding(dp(c, 9), dp(c, 4), dp(c, 9), dp(c, 4));
-        t.setBackground(shape(PINK, 8, c));
+        t.setBackground(shape(TINT, 8, c));
         return t;
     }
 

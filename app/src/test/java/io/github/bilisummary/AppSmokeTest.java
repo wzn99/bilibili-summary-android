@@ -177,6 +177,9 @@ public class AppSmokeTest {
                         "{\"video\":{\"bvid\":\"BV1xx411c7mD\",\"cid\":123,\"page\":3,\"title\":\"测试视频\"},\"summary\":{\"overview\":\"概览\",\"chapters\":[],\"highlights\":[{\"quote\":\"测试原话\",\"seconds\":125}]}}");
         try (ActivityController<MainActivity> controller =
                 Robolectric.buildActivity(MainActivity.class).setup()) {
+            View decor = controller.get().getWindow().getDecorView();
+            find(decor, "亮点").performClick();
+            assertTrue(find(decor, "亮点").isSelected());
             View highlight = find(controller.get().getWindow().getDecorView(), "02:05  回到这一刻 ↗");
             assertNotNull(highlight);
             highlight.performClick();
@@ -265,6 +268,71 @@ public class AppSmokeTest {
             assertFalse(((BiliApp) controller.get().getApplication()).running);
             assertEquals(
                     "BV1xx411c7mD", ((BiliApp) controller.get().getApplication()).lastClipboard);
+        }
+    }
+
+    @Test
+    public void resultTabsAndSelectionAreScopedToTheText() throws Exception {
+        BiliApp app = (BiliApp) RuntimeEnvironment.getApplication();
+        app.record =
+                new JSONObject(
+                        """
+{"video":{"bvid":"BV1xx411c7mD","cid":567,"title":"片名"},
+ "summary":{"overview":"可以选中的正文","chapters":[{"title":"开场","seconds":0,"summary":"章节正文"}]}}
+""");
+        try (ActivityController<MainActivity> controller =
+                Robolectric.buildActivity(MainActivity.class).setup()) {
+            View root = controller.get().getWindow().getDecorView();
+            assertTrue(find(root, "章节").isSelected());
+            TextView text = (TextView) find(root, "可以选中的正文");
+            assertNotNull(text.getCustomSelectionActionModeCallback());
+            assertNotNull(((TextView) find(root, "章节正文")).getCustomSelectionActionModeCallback());
+            find(root, "问答").performClick();
+            assertTrue(find(root, "问答").isSelected());
+            assertFalse(find(root, "章节").isSelected());
+            find(root, "向视频提问").performClick();
+            assertNotNull(ShadowAlertDialog.getLatestAlertDialog());
+        }
+    }
+
+    @Test
+    public void progressIsNotQuestionContent() {
+        BiliApp app = (BiliApp) RuntimeEnvironment.getApplication();
+        app.running = true;
+        app.status = "正在转写测试";
+        try (ActivityController<MainActivity> controller =
+                Robolectric.buildActivity(MainActivity.class).setup()) {
+            TextView text =
+                    (TextView) find(controller.get().getWindow().getDecorView(), app.status);
+            assertFalse(text.isTextSelectable());
+            assertNull(text.getCustomSelectionActionModeCallback());
+        } finally {
+            app.cancel();
+        }
+    }
+
+    @Test
+    public void providerSwitchRestoresDraftAndNeverCarriesKey() throws Exception {
+        BiliApp app = (BiliApp) RuntimeEnvironment.getApplication();
+        app.store.save(new io.github.bilisummary.core.Settings());
+        try (ActivityController<MainActivity> controller =
+                Robolectric.buildActivity(MainActivity.class).setup()) {
+            View root = controller.get().getWindow().getDecorView();
+            findDescription(root, "设置").performClick();
+            root = controller.get().getWindow().getDecorView();
+            Spinner spinner = (Spinner) findDescription(root, "转写服务");
+            assertEquals(1, spinner.getSelectedItemPosition());
+            EditText key = (EditText) findDescription(root, "转写 API Key");
+            assertNotNull(key.getTransformationMethod());
+            key.setText("draft");
+            spinner.setSelection(0);
+            spinner.getOnItemSelectedListener().onItemSelected(spinner, null, 0, 0);
+            assertEquals("", key.getText().toString());
+            assertNotNull(find(root, "openai/whisper-large-v3-turbo"));
+            spinner.setSelection(1);
+            spinner.getOnItemSelectedListener().onItemSelected(spinner, null, 1, 1);
+            assertEquals("draft", key.getText().toString());
+            assertNotNull(find(root, "qwen-audio-3.1-asr-flash-filetrans"));
         }
     }
 

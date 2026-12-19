@@ -44,11 +44,9 @@ public final class LlmClient {
                     if (type.contains("application/json")) {
                         JSONObject result =
                                 new JSONObject(Net.readBounded(response.body(), 4 * 1024 * 1024));
-                        String value =
-                                result.getJSONArray("choices")
-                                        .getJSONObject(0)
-                                        .getJSONObject("message")
-                                        .optString("content");
+                        JSONObject choice = result.getJSONArray("choices").getJSONObject(0);
+                        validateFinish(choice);
+                        String value = choice.getJSONObject("message").optString("content");
                         if (value.trim().isEmpty()) throw new IOException("模型返回了空内容。");
                         delta.accept(value);
                         return value;
@@ -60,6 +58,13 @@ public final class LlmClient {
                             token,
                             delta);
                 });
+    }
+
+    static void validateFinish(JSONObject choice) throws IOException {
+        if ("length".equals(choice.optString("finish_reason")))
+            throw new IOException("模型输出达到长度上限，结果不完整，请改用适合长视频的模型。");
+        if ("content_filter".equals(choice.optString("finish_reason")))
+            throw new IOException("服务商没有提供完整结果。");
     }
 
     static String readSse(BufferedReader reader, TaskToken token, Consumer<String> delta)
@@ -97,10 +102,7 @@ public final class LlmClient {
         JSONArray choices = e.optJSONArray("choices");
         if (choices == null || choices.length() == 0) return false;
         JSONObject choice = choices.getJSONObject(0);
-        if ("length".equals(choice.optString("finish_reason")))
-            throw new IOException("模型输出达到长度上限，结果不完整，请改用适合长视频的模型。");
-        if ("content_filter".equals(choice.optString("finish_reason")))
-            throw new IOException("服务商没有提供完整结果。");
+        validateFinish(choice);
         JSONObject d = choice.optJSONObject("delta");
         String value = d == null ? "" : d.optString("content", "");
         if (!value.isEmpty()) {

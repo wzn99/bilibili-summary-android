@@ -1,5 +1,17 @@
 # 验证记录
 
+## 1.1.0
+
+- `lintDebug` 通过，报告无问题。构建期间 Android 统计配置目录不可写，未影响检查。
+- 使用项目的 JDK 17、SDK 35 和 Gradle 8.11.1。测试用户目录、临时目录和 Android 构建缓存放在本地工具目录，以绕开用户目录锁文件的写入限制。签名继续使用原有开发证书。
+- `assembleDebug` 生成 `io.github.bilisummary`，versionCode 7，versionName 1.1.0，最低 API 26，目标 API 35。通过 APK v2 签名验证，证书 SHA-256 与 1.0.5 相同。
+- `testDebugUnitTest` 共 76 项通过，失败、错误和跳过均为 0。其中 CoreTest 37 项、BiliSubtitleTest 17 项、FileTransTest 7 项、AppSmokeTest 15 项。
+- 文件转写测试使用 OkHttp 拦截器模拟下载、上传凭证、临时存储、任务提交、查询和结果返回。覆盖独立音轨筛选、取消清理、域名限制、鉴权请求隔离、子任务 403 和毫秒换算。
+- Robolectric API 28 验证结果标签、正文选择菜单、进度文字不可提问、服务切换和密钥草稿隔离。另有测试覆盖分享文本中的分 P 编号、长文本问答取段及截断响应处理。
+- 本次没有可用的 ADB 设备连接。未实测真机渲染、覆盖安装、登录、MediaCodec、百炼真实上传或付费模型调用。未使用个人凭据。APK 校验值见 `release/SHA256SUMS.txt`。
+
+## 1.0.5 及此前版本
+
 日期：2026-09-08。环境：Windows，项目内 JDK 17.0.18、SDK 35、Build Tools 35.0.0、Gradle 8.11.1 / AGP 8.9.2。
 
 ## 已完成
