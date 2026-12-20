@@ -25,7 +25,7 @@ public final class BiliApp extends Application {
     public boolean running;
     public String status = "", preview = "", error = "", batchReport = "";
     public JSONObject record;
-    public String input = "";
+    public String input = "", failedUrl = "";
     public int tab;
     public String lastClipboard = "";
 
@@ -123,11 +123,20 @@ public final class BiliApp extends Application {
     }
 
     public void startInputs(List<String> inputs, boolean refresh) {
+        startInputs(inputs, refresh, false);
+    }
+
+    public void fromAudio(String url) {
+        startInputs(Collections.singletonList(url), true, true);
+    }
+
+    private void startInputs(List<String> inputs, boolean refresh, boolean audioOnly) {
         cancel();
         TaskToken token = new TaskToken();
         active = token;
         running = true;
         record = null;
+        failedUrl = "";
         error = "";
         preview = "";
         batchReport = "";
@@ -173,11 +182,20 @@ public final class BiliApp extends Application {
                             }
                             stage = "读取字幕";
                             settings.validateSummary();
-                            post(token, () -> status = prefix + "正在读取字幕 · " + video.title);
+                            post(
+                                    token,
+                                    () ->
+                                            status =
+                                                    prefix
+                                                            + (audioOnly
+                                                                    ? "正在准备音轨 · "
+                                                                    : "正在读取字幕 · ")
+                                                            + video.title);
                             Transcript transcript;
                             String subtitleReason = "B 站未返回可读取的独立字幕（画面内嵌文字不属于独立字幕）。";
                             try {
-                                transcript = bili.subtitles(video, token);
+                                transcript =
+                                        audioOnly ? new Transcript() : bili.subtitles(video, token);
                             } catch (BiliApi.SubtitleAccessException e) {
                                 token.check();
                                 subtitleReason = e.getMessage();
@@ -185,7 +203,9 @@ public final class BiliApp extends Application {
                             }
                             if (transcript.lines.isEmpty()) {
                                 stage = "音频转写";
-                                settings.validateTranscription(subtitleReason);
+                                settings.validateTranscription(
+                                        audioOnly ? "已选择音频总结。" : subtitleReason);
+                                if (refresh) clearTranscript();
                                 transcript =
                                         transcribe(
                                                 video,
@@ -196,7 +216,16 @@ public final class BiliApp extends Application {
                                                 text -> post(token, () -> status = prefix + text));
                             }
                             token.check();
+                            if (video.duration > 0
+                                    && transcript.lines.stream()
+                                            .anyMatch(
+                                                    l ->
+                                                            l.start() > video.duration + 5
+                                                                    || l.end()
+                                                                            > video.duration + 5))
+                                throw new IllegalArgumentException("原文时间超出视频时长，请用音频重新总结。");
                             stage = "生成总结";
+                            String requestId = UUID.randomUUID().toString().substring(0, 8);
                             transcript.build(settings.maxTranscriptChars);
                             post(token, () -> status = prefix + "正在生成总结…");
                             StringBuilder partial = new StringBuilder();
@@ -204,7 +233,7 @@ public final class BiliApp extends Application {
                             String raw =
                                     new LlmClient(net, settings)
                                             .complete(
-                                                    Summary.messages(video, transcript),
+                                                    Summary.messages(video, transcript, requestId),
                                                     true,
                                                     token,
                                                     delta -> {
@@ -212,14 +241,18 @@ public final class BiliApp extends Application {
                                                         long now = System.nanoTime();
                                                         if (now - lastUpdate[0] > 120_000_000L) {
                                                             lastUpdate[0] = now;
+                                                            String part = partial.toString();
                                                             String p =
-                                                                    Summary.overviewPreview(
-                                                                            partial.toString());
+                                                                    part.contains(requestId)
+                                                                            ? Summary
+                                                                                    .overviewPreview(
+                                                                                            part)
+                                                                            : "";
                                                             post(token, () -> preview = p);
                                                         }
                                                     });
                             token.check();
-                            JSONObject summary = Summary.parse(raw, transcript.anchors);
+                            JSONObject summary = Summary.parse(raw, transcript.anchors, requestId);
                             JSONObject result =
                                     new JSONObject()
                                             .put("protocol", Summary.PROTOCOL)
@@ -248,7 +281,13 @@ public final class BiliApp extends Application {
                             if (token.isCanceled()) return;
                             String reason = stage + "失败 · " + safeError(e);
                             failures.add(VideoInput.bvid(queue.get(index)) + "：" + reason);
-                            if (queue.size() == 1) post(token, () -> error = reason);
+                            if (queue.size() == 1)
+                                post(
+                                        token,
+                                        () -> {
+                                            error = reason;
+                                            failedUrl = queue.get(0);
+                                        });
                         }
                     }
                     final int count = success;

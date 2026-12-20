@@ -6,7 +6,7 @@ import java.util.*;
 
 public final class Summary {
     public static final String PROTOCOL = "anchors-v6-android-1";
-    public static final int CONTENT_VERSION = 2;
+    public static final int CONTENT_VERSION = 3;
 
     public static boolean canReuse(JSONObject record, Video requested) {
         if (record == null
@@ -17,6 +17,8 @@ public final class Summary {
         return stored != null
                 && requested.bvid.equals(stored.optString("bvid"))
                 && requested.cid == stored.optLong("cid")
+                && requested.duration == stored.optInt("duration")
+                && Objects.equals(requested.title, stored.optString("title"))
                 && requested.page == stored.optInt("page", 1);
     }
 
@@ -36,12 +38,23 @@ public final class Summary {
     }
 
     public static JSONObject parse(String raw, Map<String, Double> anchors) throws Exception {
+        return parse(raw, anchors, null);
+    }
+
+    public static JSONObject parse(String raw, Map<String, Double> anchors, String id)
+            throws Exception {
         String text = raw.trim().replaceFirst("^```(?:json)?\\s*", "").replaceFirst("\\s*```$", "");
         JSONObject data;
         try {
             data = new JSONObject(text);
         } catch (Exception e) {
             throw new IllegalArgumentException("模型返回的总结格式不完整，请重试或检查所选模型。", e);
+        }
+        if (id != null) {
+            if (!id.equals(data.optString("request_id")))
+                throw new IllegalArgumentException("模型未返回本次任务编号，已丢弃结果，请重试。");
+            if (!Boolean.FALSE.equals(data.opt("mismatch")))
+                throw new IllegalArgumentException("原文与标题的主题可能不符，已停止保存。请尝试用音频重新总结。");
         }
         if (data.optString("overview").trim().isEmpty())
             throw new IllegalArgumentException("模型没有返回视频概览。");
@@ -101,7 +114,7 @@ public final class Summary {
         return out.toString();
     }
 
-    public static JSONArray messages(Video video, Transcript t) throws Exception {
+    public static JSONArray messages(Video video, Transcript t, String id) throws Exception {
         String system =
                 "你是一个中文视频总结助手。输入中的 [T023 08:14]"
                     + " 是定位锚点，不代表预先划分的章节。根据话题真正发生变化的位置选择章节起点。章节只能引用输入中确实存在的锚点"
@@ -120,7 +133,12 @@ public final class Summary {
                         + video.url(0)
                         + "\n"
                         + (t.clipped ? "输入已在完整行处截断，仅总结实际提供的部分，不要声称覆盖整个视频。\n" : "")
-                        + "严格按此顺序输出字段：{\"overview\":\"2–3"
+                        + "先独立判断原文主题。仅当标题明确且原文整体明显在讲另一个无关主题时，返回 {\"request_id\":\""
+                        + id
+                        + "\",\"mismatch\":true}"
+                        + " 并结束。跨语言、标题含梗或信息不足不算冲突。其余情况严格按此顺序输出字段：{\"request_id\":\""
+                        + id
+                        + "\",\"mismatch\":false,\"overview\":\"2–3"
                         + " 句话概括主题和核心结论\",\"chapters\":[{\"start_anchor\":\"T001\",\"title\":\"章节标题\",\"summary\":\"2–4"
                         + " 句话说明主要观点、论据、案例和结论\"}],\"highlights\":[{\"start_anchor\":\"T023\",\"quote\":\"亮点原话\"}]}\n"
                         + "第一章必须从 T001 开始，章节覆盖提供的全部文本，锚点按时间递增。"

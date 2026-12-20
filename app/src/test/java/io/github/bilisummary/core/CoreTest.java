@@ -48,6 +48,20 @@ public class CoreTest {
     }
 
     @Test
+    public void wrongTopicOrReplayIsRejected() throws Exception {
+        JSONObject obj =
+                new JSONObject(summary("T001")).put("request_id", "abcd").put("mismatch", false);
+        Summary.parse(obj.toString(), anchors(), "abcd");
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> Summary.parse(obj.toString(), anchors(), "other"));
+        obj.put("mismatch", true);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> Summary.parse(obj.toString(), anchors(), "abcd"));
+    }
+
+    @Test
     public void cacheRequiresCurrentContentVersionAndMatchingVideoAndPage() throws Exception {
         Video requested =
                 Video.from(

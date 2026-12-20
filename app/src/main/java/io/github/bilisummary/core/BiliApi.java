@@ -146,9 +146,10 @@ public final class BiliApi {
                 if (!v.bvid.equals(d.optString("bvid")) || d.optLong("cid") != v.cid)
                     throw new ContentIdentityException();
                 try {
-                    return downloadSubtitles(tracks, t);
+                    return downloadSubtitles(v, tracks, t);
                 } catch (Exception e) {
                     t.check();
+                    if (e instanceof ContentIdentityException) throw e;
                     downloadError = e;
                 }
             } catch (Exception e) {
@@ -176,11 +177,11 @@ public final class BiliApi {
 
     private static final class ContentIdentityException extends IOException {
         ContentIdentityException() {
-            super("字幕来源与当前视频不符或无法确认，已停止总结，请重试。");
+            super("字幕或音轨来源与当前视频不符或无法确认，已停止总结，请重试。");
         }
     }
 
-    private Transcript downloadSubtitles(JSONArray a, TaskToken t) throws Exception {
+    private Transcript downloadSubtitles(Video v, JSONArray a, TaskToken t) throws Exception {
         List<JSONObject> choices = new ArrayList<>();
         for (int i = 0; i < a.length(); i++)
             if (a.optJSONObject(i) != null) choices.add(a.getJSONObject(i));
@@ -197,21 +198,36 @@ public final class BiliApi {
             if (url.startsWith("//")) url = "https:" + url;
             if (url.startsWith("http://")) url = "https://" + url.substring(7);
             if (!allowedMedia(url)) continue;
+            verifySource(v, subItem);
+            String cid = HttpUrl.get(url).queryParameter("cid");
+            if (cid != null && !cid.equals(Long.toString(v.cid)))
+                throw new ContentIdentityException();
             try {
-                Transcript transcript =
-                        Transcript.subtitles(
-                                net.json(
-                                        Net.request(url)
-                                                .header("Referer", "https://www.bilibili.com/")
-                                                .build(),
-                                        t));
-                if (!transcript.lines.isEmpty()) return transcript;
+                JSONObject body =
+                        net.json(
+                                Net.request(url)
+                                        .header("Referer", "https://www.bilibili.com/")
+                                        .build(),
+                                t);
+                verifySource(v, body);
+                Transcript transcript = Transcript.subtitles(body);
+                if (!transcript.lines.isEmpty()) {
+                    if (subItem.optString("lan").startsWith("ai-")) transcript.source = "AI 字幕";
+                    return transcript;
+                }
             } catch (Exception e) {
                 t.check();
+                if (e instanceof ContentIdentityException) throw e;
                 error = e;
             }
         }
         throw new IOException("已找到字幕，但未能读取字幕内容，请稍后重试。", error);
+    }
+
+    private static void verifySource(Video v, JSONObject obj) throws ContentIdentityException {
+        if ((obj.has("cid") && obj.optLong("cid") != v.cid)
+                || (obj.has("bvid") && !v.bvid.equals(obj.optString("bvid"))))
+            throw new ContentIdentityException();
     }
 
     public List<String> audio(Video v, boolean audioOnly, TaskToken t) throws Exception {
@@ -223,7 +239,20 @@ public final class BiliApi {
                                         + "&cid="
                                         + v.cid,
                                 t));
-        return audioUrls(d, audioOnly);
+        verifySource(v, d);
+        long ms = d.optLong("timelength");
+        if (v.duration > 0 && ms > 0 && Math.abs(ms / 1000.0 - v.duration) > 5)
+            throw new IOException("音轨时长与当前视频不符，已停止转写。");
+        List<String> urls = audioUrls(d, audioOnly);
+        urls.removeIf(
+                url -> {
+                    java.util.regex.Matcher match =
+                            java.util.regex.Pattern.compile("/upgcxcode/[0-9]+/[0-9]+/([0-9]+)/")
+                                    .matcher(HttpUrl.get(url).encodedPath());
+                    return match.find() && !match.group(1).equals(Long.toString(v.cid));
+                });
+        if (urls.isEmpty()) throw new IOException("音轨编号与当前视频不符，已停止转写。");
+        return urls;
     }
 
     static List<String> audioUrls(JSONObject d, boolean audioOnly) throws Exception {

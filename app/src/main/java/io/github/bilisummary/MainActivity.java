@@ -288,6 +288,11 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
         errorView.setBackground(shape(TINT, 12, this));
         errorView.setPadding(dp(this, 14), dp(this, 12), dp(this, 14), dp(this, 12));
         body.addView(errorView);
+        errorView.setOnClickListener(
+                v -> {
+                    if (!app.error.isEmpty() && !app.failedUrl.isEmpty())
+                        confirmAudio(app.failedUrl);
+                });
         resultArea = column(this);
         body.addView(resultArea);
         changed();
@@ -328,7 +333,7 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
                         + (app.batchReport.isEmpty()
                                 ? ""
                                 : (app.error.isEmpty() ? "" : "\n") + app.batchReport);
-        errorView.setText(error);
+        errorView.setText(app.error.isEmpty() ? error : error + "\n点击此处用音频重新总结");
         errorView.setVisibility(error.isEmpty() ? View.GONE : View.VISIBLE);
         if (app.record != shownRecord) {
             shownRecord = app.record;
@@ -366,6 +371,8 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
             tools.addView(
                     button(this, "查看原文", false, () -> showSource(record)),
                     new LinearLayout.LayoutParams(0, -2, 1));
+            gap(meta, 8);
+            meta.addView(button(this, "用音频重新总结", false, () -> confirmAudio(video.url(0))));
             LinearLayout overview = card(this, parent);
             overview.addView(text(this, "内容概览", 16, INK, true));
             gap(overview, 10);
@@ -515,6 +522,23 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
 
                     public void onDestroyActionMode(ActionMode mode) {}
                 });
+    }
+
+    private void confirmAudio(String url) {
+        if (app.running) return;
+        new AlertDialog.Builder(this)
+                .setTitle("用音频重新总结？")
+                .setMessage("跳过字幕和缓存，重新获取音轨并发送给配置的转写服务，可能产生费用。成功后将替换该视频的总结和问答。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton(
+                        "继续",
+                        (d, w) -> {
+                            app.input = url;
+                            app.tab = 0;
+                            render();
+                            app.fromAudio(url);
+                        })
+                .show();
     }
 
     private void showSource(JSONObject record) {
@@ -1069,7 +1093,7 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
         body.addView(
                 text(
                         this,
-                        "B站总结 1.1.0  ·  Android 8.0+\n"
+                        "B站总结 1.1.1  ·  Android 8.0+\n"
                                 + "支持字幕总结、音频转写和划词提问。\n"
                                 + "总结时请保持应用在前台；离开应用会取消本地任务。",
                         12,

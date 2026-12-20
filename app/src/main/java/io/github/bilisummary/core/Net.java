@@ -59,7 +59,10 @@ public final class Net {
     }
 
     public static Request.Builder request(String url) {
-        return new Request.Builder().url(url).header("User-Agent", UA);
+        return new Request.Builder()
+                .url(url)
+                .header("User-Agent", UA)
+                .header("Cache-Control", "no-cache, no-store");
     }
 
     public static String readBounded(ResponseBody body, int limit) throws Exception {

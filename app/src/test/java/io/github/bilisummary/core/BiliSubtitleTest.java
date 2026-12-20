@@ -42,6 +42,34 @@ public class BiliSubtitleTest {
         return new BiliApi(new Net(client), cookie);
     }
 
+    @Test
+    public void wrongBodyAndTrackAreRejected() throws Exception {
+        String a = tracks("https://aisubtitle.hdslb.com/a.json");
+        assertThrows(
+                IOException.class,
+                () ->
+                        api("", a, new JSONObject(BODY).put("cid", 999).toString())
+                                .subtitles(video(), new TaskToken()));
+        assertThrows(
+                IOException.class,
+                () ->
+                        api("", tracks("https://aisubtitle.hdslb.com/a.json?cid=999"))
+                                .subtitles(video(), new TaskToken()));
+        assertEquals("AI 字幕", api("", a, BODY).subtitles(video(), new TaskToken()).source);
+    }
+
+    @Test
+    public void wrongAudioCidRejected() throws Exception {
+        String data =
+                "{\"code\":0,\"data\":{\"durl\":[{\"url\":\"https://a.bilivideo.com/upgcxcode/11/22/999/a.mp4\"}]}}";
+        assertThrows(IOException.class, () -> api("", data).audio(video(), false, new TaskToken()));
+        assertEquals(
+                1,
+                api("", data.replace("999", "62131"))
+                        .audio(video(), false, new TaskToken())
+                        .size());
+    }
+
     private Video video() throws Exception {
         return Video.from(new JSONObject("{\"bvid\":\"BV1xx411c7mD\",\"cid\":62131}"));
     }

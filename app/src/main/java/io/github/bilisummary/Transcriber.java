@@ -181,6 +181,8 @@ public final class Transcriber {
                             t);
             JSONObject o = r.optJSONObject("output");
             if (o == null) throw new IOException("转写状态响应无效。");
+            if (o.has("task_id") && !id.equals(o.optString("task_id")))
+                throw new IOException("转写任务编号不匹配，已丢弃结果。");
             String status = o.optString("task_status");
             if (status.equals("PENDING") || status.equals("RUNNING")) {
                 progress.accept(
@@ -216,6 +218,7 @@ public final class Transcriber {
         Transcript result = new Transcript();
         result.source = "音频转写";
         JSONArray items = output.optJSONArray("results");
+        if (items != null && items.length() > 1) throw new IOException("单条音轨返回了多个文件，已停止总结。");
         if (items != null)
             for (int i = 0; i < items.length(); i++) {
                 t.check();

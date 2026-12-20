@@ -181,6 +181,25 @@ public class FileTransTest {
     }
 
     @Test
+    public void rejectsAnotherTask() {
+        settings.transcriptionBaseUrl = "https://custom.example/api";
+        Transcriber service =
+                fixture(
+                        TASK,
+                        "{\"output\":{\"task_id\":\"other\",\"task_status\":\"SUCCEEDED\",\"results\":[{\"text\":\"wrong\"}]}}");
+        assertTrue(
+                assertThrows(
+                                IOException.class,
+                                () ->
+                                        service.run(
+                                                Collections.singletonList(AUDIO),
+                                                new TaskToken(),
+                                                s -> {}))
+                        .getMessage()
+                        .contains("任务编号"));
+    }
+
+    @Test
     public void rejectsIncompleteNonStreamingResponses() throws Exception {
         assertThrows(
                 IOException.class,
