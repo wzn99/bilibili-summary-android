@@ -35,7 +35,7 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Set<String> selected = new LinkedHashSet<>();
     private final Map<String, EditText> settingFields = new LinkedHashMap<>();
-    private CheckBox consent, clipboardSetting;
+    private CheckBox consent, clipboardSetting, startWithWatchLater;
     private Spinner provider, appearance;
     private int resultTab;
     private String resultKey = "";
@@ -44,8 +44,10 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
     @Override
     public void onCreate(Bundle state) {
         app = (BiliApp) getApplication();
+        Settings launch = new Settings();
         try {
-            applyTheme(this, app.store.settings().appearance);
+            launch = app.store.settings();
+            applyTheme(this, launch.appearance);
         } catch (Exception e) {
             applyTheme(this, "system");
         }
@@ -55,8 +57,12 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
             app.input = state.getString("input", app.input);
             resultTab = state.getInt("resultTab", 0);
             resultKey = state.getString("resultKey", "");
-        } else handleIntent(getIntent());
-        render();
+        } else {
+            app.tab = launch.startWithWatchLater ? 1 : 0;
+            handleIntent(getIntent());
+        }
+        // onStart renders the other tabs, including the watch-later network request.
+        if (app.tab == 0) render();
     }
 
     @Override
@@ -889,7 +895,7 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
             body.addView(text(this, BiliApp.safeError(e), 14, ACCENT, false));
         }
         LinearLayout appearanceCard = card(this, body);
-        appearanceCard.addView(text(this, "外观", 19, INK, true));
+        appearanceCard.addView(text(this, "外观与启动", 19, INK, true));
         gap(appearanceCard, 8);
         appearanceCard.addView(text(this, "选择应用使用的颜色模式。", 12, MUTED, false));
         gap(appearanceCard, 10);
@@ -903,6 +909,11 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
         appearance.setSelection(
                 s.appearance.equals("light") ? 1 : s.appearance.equals("dark") ? 2 : 0);
         appearanceCard.addView(appearance, new LinearLayout.LayoutParams(-1, dp(this, 52)));
+        startWithWatchLater = new CheckBox(this);
+        startWithWatchLater.setText("启动时默认打开「稍后再看」");
+        startWithWatchLater.setTextColor(INK);
+        startWithWatchLater.setChecked(s.startWithWatchLater);
+        appearanceCard.addView(startWithWatchLater);
         LinearLayout summary = card(this, body);
         summary.addView(text(this, "总结服务", 19, INK, true));
         gap(summary, 18);
@@ -1157,6 +1168,7 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
                                 ? "dashscope_filetrans"
                                 : "openai_compatible")
                 .put("providerDataConsent", consent.isChecked())
+                .put("startWithWatchLater", startWithWatchLater.isChecked())
                 .put("clipboardDetection", clipboardSetting.isChecked())
                 .put(
                         "appearance",

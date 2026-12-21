@@ -22,6 +22,30 @@ import org.robolectric.shadows.ShadowAlertDialog;
 @Config(sdk = 28)
 public class AppSmokeTest {
     @Test
+    public void startPageDefaultsToWatchLaterAndPersistsOptOut() throws Exception {
+        BiliApp app = (BiliApp) RuntimeEnvironment.getApplication();
+        try (ActivityController<MainActivity> controller =
+                Robolectric.buildActivity(MainActivity.class).setup()) {
+            assertEquals(1, app.tab);
+            View root = controller.get().getWindow().getDecorView();
+            assertNotNull(find(root, "前往 B 站登录"));
+            findDescription(root, "设置").performClick();
+            CheckBox option = (CheckBox) find(root, "启动时默认打开「稍后再看」");
+            assertTrue(option.isChecked());
+            option.performClick();
+            find(root, "保存设置").performClick();
+            assertFalse(app.store.settings().startWithWatchLater);
+        }
+        try (ActivityController<MainActivity> controller =
+                Robolectric.buildActivity(MainActivity.class).setup()) {
+            assertEquals(0, app.tab);
+            findDescription(controller.get().getWindow().getDecorView(), "历史").performClick();
+            controller.recreate();
+            assertEquals(2, app.tab);
+        }
+    }
+
+    @Test
     public void explicitDarkAppearanceAppliesPaletteAndSettingsSelection() throws Exception {
         BiliApp app = (BiliApp) RuntimeEnvironment.getApplication();
         io.github.bilisummary.core.Settings settings = app.store.settings();
@@ -73,6 +97,7 @@ public class AppSmokeTest {
                             + " 00:00] 校园日常\",\"summary\":{\"overview\":\"概览\",\"chapters\":[]}}");
         try (ActivityController<MainActivity> controller =
                 Robolectric.buildActivity(MainActivity.class).setup()) {
+            findDescription(controller.get().getWindow().getDecorView(), "总结").performClick();
             find(controller.get().getWindow().getDecorView(), "查看原文").performClick();
             AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
             assertNotNull(
@@ -162,6 +187,7 @@ public class AppSmokeTest {
     public void guestCanOpenHomeWithoutLoginOrKeys() {
         try (ActivityController<MainActivity> controller =
                 Robolectric.buildActivity(MainActivity.class).setup()) {
+            findDescription(controller.get().getWindow().getDecorView(), "总结").performClick();
             assertNotNull(find(controller.get().getWindow().getDecorView(), "开始总结  →"));
             assertNotNull(find(controller.get().getWindow().getDecorView(), "免登录使用"));
             assertFalse(((BiliApp) controller.get().getApplication()).running);
@@ -178,6 +204,7 @@ public class AppSmokeTest {
         try (ActivityController<MainActivity> controller =
                 Robolectric.buildActivity(MainActivity.class).setup()) {
             View decor = controller.get().getWindow().getDecorView();
+            findDescription(controller.get().getWindow().getDecorView(), "总结").performClick();
             find(decor, "亮点").performClick();
             assertTrue(find(decor, "亮点").isSelected());
             View highlight = find(controller.get().getWindow().getDecorView(), "02:05  回到这一刻 ↗");
@@ -202,6 +229,7 @@ public class AppSmokeTest {
         try (ActivityController<MainActivity> controller =
                 Robolectric.buildActivity(MainActivity.class, intent).setup()) {
             BiliApp app = (BiliApp) controller.get().getApplication();
+            assertEquals(0, app.tab);
             assertTrue(app.input.contains("p=2"));
             assertFalse(app.running);
         }
@@ -283,6 +311,7 @@ public class AppSmokeTest {
         try (ActivityController<MainActivity> controller =
                 Robolectric.buildActivity(MainActivity.class).setup()) {
             View root = controller.get().getWindow().getDecorView();
+            findDescription(controller.get().getWindow().getDecorView(), "总结").performClick();
             assertTrue(find(root, "章节").isSelected());
             TextView text = (TextView) find(root, "可以选中的正文");
             assertNotNull(text.getCustomSelectionActionModeCallback());
@@ -302,6 +331,7 @@ public class AppSmokeTest {
         app.status = "正在转写测试";
         try (ActivityController<MainActivity> controller =
                 Robolectric.buildActivity(MainActivity.class).setup()) {
+            findDescription(controller.get().getWindow().getDecorView(), "总结").performClick();
             TextView text =
                     (TextView) find(controller.get().getWindow().getDecorView(), app.status);
             assertFalse(text.isTextSelectable());

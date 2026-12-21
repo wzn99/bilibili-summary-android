@@ -29,7 +29,7 @@ public final class Settings {
             pollInterval = 5,
             pollTimeout = 3600,
             maxTranscriptChars = 120000;
-    public boolean consent = false, clipboard = true;
+    public boolean consent = false, clipboard = true, startWithWatchLater = true;
 
     public static Settings from(JSONObject j) {
         Settings s = new Settings();
@@ -69,6 +69,7 @@ public final class Settings {
         s.pollTimeout = clamp(j, "transcriptionPollTimeoutSeconds", 30, 7200, 3600);
         s.maxTranscriptChars = clamp(j, "maxTranscriptChars", 120000, 2000000, 120000);
         s.consent = j.optBoolean("providerDataConsent", false);
+        s.startWithWatchLater = j.optBoolean("startWithWatchLater", true);
         s.clipboard = j.optBoolean("clipboardDetection", true);
         return s;
     }
@@ -101,6 +102,7 @@ public final class Settings {
                         .put("maxTranscriptChars", maxTranscriptChars)
                         .put("appearance", appearance)
                         .put("providerDataConsent", consent)
+                        .put("startWithWatchLater", startWithWatchLater)
                         .put("clipboardDetection", clipboard);
         if (secrets) j.put("apiKey", apiKey).put("transcriptionApiKey", transcriptionApiKey);
         return j;

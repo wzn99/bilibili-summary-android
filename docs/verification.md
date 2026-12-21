@@ -1,5 +1,10 @@
 # 验证记录
 
+## 1.1.2
+
+- assembleDebug、testDebugUnitTest 和 lintDebug 通过，81 项测试全部通过。版本号 9，APK 签名证书与 1.1.1 一致。
+- Robolectric 覆盖默认进入稍后再看、关闭开关并保存后重新启动、页面重建保留当前标签，以及分享视频优先进入总结页。未做真机覆盖安装或登录态列表加载验证。
+
 ## 1.1.1
 
 - assembleDebug、testDebugUnitTest 和 lintDebug 通过，80 项测试全部通过。版本号 8，APK 签名证书与 1.1.0 一致。

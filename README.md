@@ -1,6 +1,8 @@
 # B站总结 Android
 
-**[下载最新版 APK](https://github.com/wzn99/bilibili-summary-android/raw/refs/heads/main/release/bili-summary-latest-debug.apk)**（1.1.1，Android 8.0 及以上，当前为开发测试签名）
+**[下载最新版 APK](https://github.com/wzn99/bilibili-summary-android/raw/refs/heads/main/release/bili-summary-latest-debug.apk)**（1.1.2，Android 8.0 及以上，当前为开发测试签名）
+
+1.1.2 默认打开「稍后再看」。如需默认进入「总结」，在「设置 → 外观与启动」取消勾选“启动时默认打开「稍后再看」”并保存设置。分享视频到应用仍直接进入总结页。
 
 1.1.1 增加字幕、音轨和总结任务校验。旧版历史可查看，不再自动复用。内容有误时可点「用音频重新总结」，确认后会重新转写并产生相应服务费用。成功后替换旧总结和问答。
 
@@ -20,7 +22,7 @@
 
 ## 使用
 
-1. 安装 `release/bili-summary-1.1.1-debug.apk`。这是开发测试签名的安装包，可覆盖安装旧版本。
+1. 安装 `release/bili-summary-1.1.2-debug.apk`。这是开发测试签名的安装包，可覆盖安装旧版本。
 2. 打开「设置」，填写自己的总结服务 Base URL、模型名称、API Key，并勾选允许将内容发送给所配置服务。也可导入原插件导出的 `bsa-settings.json`。
 3. 在「总结」粘贴 BV 号或 B 站分享链接，点击「开始总结」。支持完整链接、`b23.tv` 短链、分 P 链接中的 `?p=2`，以及系统「分享 → B站总结」。
 4. 返回应用时，如果剪贴板中有未提示过的 BV，会弹窗询问是否总结；取消后本次进程内不会重复提示相同 BV。可以在设置关闭检测。
