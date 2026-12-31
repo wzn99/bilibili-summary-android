@@ -43,7 +43,15 @@ public class FileTransTest {
                                                     .message("OK")
                                                     .body(
                                                             ResponseBody.create(
-                                                                    queue.remove(), Net.JSON))
+                                                                    queue.remove(),
+                                                                    chain.request()
+                                                                                    .url()
+                                                                                    .host()
+                                                                                    .equals(
+                                                                                            "a.bilivideo.com")
+                                                                            ? MediaType.get(
+                                                                                    "audio/mp4")
+                                                                            : Net.JSON))
                                                     .build();
                                         })
                                 .build());

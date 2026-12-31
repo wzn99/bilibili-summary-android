@@ -30,18 +30,26 @@ public final class Transcriber {
         File source = File.createTempFile("bili-audio-", ".media", temp);
         try {
             boolean downloaded = false;
+            Map<String, Integer> failures = new LinkedHashMap<>();
+            int indexOfUrl = 0;
             for (String url : urls) {
                 token.check();
                 try {
-                    progress.accept("正在下载音频…");
+                    progress.accept("正在下载音频 · 线路 " + (++indexOfUrl) + "/" + urls.size());
                     net.download(url, source, token);
                     downloaded = true;
                     break;
-                } catch (Exception e) {
+                } catch (IOException e) {
                     token.check();
+                    failures.merge(e.getMessage(), 1, Integer::sum);
                 }
             }
-            if (!downloaded) throw new IOException("所有音频线路均下载失败，请稍后重试或重新登录。");
+            if (!downloaded) {
+                StringJoiner reasons = new StringJoiner("，");
+                failures.forEach((reason, count) -> reasons.add(reason + " × " + count));
+                throw new IOException("音频下载失败（" + reasons + "）。");
+            }
+            token.check();
             if (s.useTemporaryUpload()) {
                 progress.accept("正在上传原始音轨至百炼临时存储…");
                 String audio = uploadTemporary(source, token);

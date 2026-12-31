@@ -71,6 +71,16 @@ public final class BiliApi {
         return result;
     }
 
+    public static Video watchLaterMatch(Video current, List<Video> items) {
+        for (Video item : items) {
+            if (item.aid > 0
+                    && !item.bvid.isEmpty()
+                    && item.bvid.equals(current.bvid)
+                    && (current.aid <= 0 || current.aid == item.aid)) return item;
+        }
+        return null;
+    }
+
     public void removeWatchLater(Video video, TaskToken t) throws Exception {
         if (video.aid <= 0) throw new IOException("该视频缺少 AV ID，请刷新稍后再看列表后重试。");
         String csrf = cookieValue(cookie, "bili_jct");
@@ -277,7 +287,9 @@ public final class BiliApi {
         }
         if (audioOnly) {
             if (urls.isEmpty()) throw new IOException("没有独立 M4A 音轨，请改用 OpenAI 兼容上传模式。");
-            return new ArrayList<>(urls);
+            List<String> ordered = new ArrayList<>(urls);
+            ordered.sort(Comparator.comparingInt(BiliApi::rank));
+            return ordered;
         }
         // Progressive MP4/FLV streams are decoded by MediaExtractor as a fallback.
         JSONArray durl = d.optJSONArray("durl");
@@ -304,6 +316,8 @@ public final class BiliApi {
         try {
             HttpUrl u = HttpUrl.get(url);
             return u.isHttps()
+                    && u.username().isEmpty()
+                    && u.password().isEmpty()
                     && Arrays.asList(
                                     "bilivideo.com",
                                     "bilivideo.cn",

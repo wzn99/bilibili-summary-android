@@ -313,6 +313,8 @@ public class AppSmokeTest {
             View root = controller.get().getWindow().getDecorView();
             findDescription(controller.get().getWindow().getDecorView(), "总结").performClick();
             assertTrue(find(root, "章节").isSelected());
+            assertSame(find(root, "重新生成总结").getParent(), find(root, "用音频重新总结").getParent());
+            assertNull(find(root, "从稍后再看移除"));
             TextView text = (TextView) find(root, "可以选中的正文");
             assertNotNull(text.getCustomSelectionActionModeCallback());
             assertNotNull(((TextView) find(root, "章节正文")).getCustomSelectionActionModeCallback());

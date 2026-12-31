@@ -31,7 +31,8 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
     private EditText input;
     private JSONObject shownRecord;
     private boolean clipboardChecked, clipboardDialog, started;
-    private TaskToken pageToken;
+    private TaskToken pageToken, membershipToken;
+    private LinearLayout membershipArea;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Set<String> selected = new LinkedHashSet<>();
     private final Map<String, EditText> settingFields = new LinkedHashMap<>();
@@ -71,7 +72,11 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
         started = true;
         app.listen(this);
         if (app.tab != 0) render();
-        else changed();
+        else {
+            changed();
+            if (membershipArea != null && membershipToken == null)
+                checkMembership(shownRecord, membershipArea);
+        }
     }
 
     @Override
@@ -86,6 +91,7 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
         started = false;
         app.listen(null);
         if (!isChangingConfigurations()) app.cancel();
+        cancelMembership();
         cancelPage();
         super.onStop();
     }
@@ -184,6 +190,8 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
     private void render() {
         if (isFinishing()) return;
         cancelPage();
+        cancelMembership();
+        membershipArea = null;
         shownRecord = null;
         input = null;
         root = column(this);
@@ -342,6 +350,8 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
         errorView.setText(app.error.isEmpty() ? error : error + "\n点击此处用音频重新总结");
         errorView.setVisibility(error.isEmpty() ? View.GONE : View.VISIBLE);
         if (app.record != shownRecord) {
+            cancelMembership();
+            membershipArea = null;
             shownRecord = app.record;
             resultArea.removeAllViews();
             if (app.record != null) showRecord(app.record, resultArea);
@@ -378,7 +388,27 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
                     button(this, "查看原文", false, () -> showSource(record)),
                     new LinearLayout.LayoutParams(0, -2, 1));
             gap(meta, 8);
-            meta.addView(button(this, "用音频重新总结", false, () -> confirmAudio(video.url(0))));
+            LinearLayout retry = row(this);
+            meta.addView(retry);
+            retry.addView(
+                    button(
+                            this,
+                            "重新生成总结",
+                            true,
+                            () -> {
+                                if (app.running) return;
+                                app.input = video.url(0);
+                                input.setText(app.input);
+                                start(app.input, true);
+                            }),
+                    new LinearLayout.LayoutParams(0, -2, 1));
+            retry.addView(new View(this), dp(this, 8), 1);
+            retry.addView(
+                    button(this, "用音频重新总结", false, () -> confirmAudio(video.url(0))),
+                    new LinearLayout.LayoutParams(0, -2, 1));
+            membershipArea = column(this);
+            meta.addView(membershipArea);
+            checkMembership(record, membershipArea);
             LinearLayout overview = card(this, parent);
             overview.addView(text(this, "内容概览", 16, INK, true));
             gap(overview, 10);
@@ -468,18 +498,6 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
             }
             LinearLayout actions = card(this, parent);
             actions.addView(button(this, "分享总结", true, () -> share(record)));
-            gap(actions, 10);
-            actions.addView(
-                    button(
-                            this,
-                            "重新生成总结",
-                            false,
-                            () -> {
-                                app.input = video.url(0);
-                                app.tab = 0;
-                                render();
-                                start(video.url(0), true);
-                            }));
         } catch (Exception e) {
             parent.addView(text(this, "这条历史记录格式不完整。", 14, MUTED, false));
         }
@@ -713,7 +731,15 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
                             this,
                             "从稍后再看移除",
                             false,
-                            () -> confirmRemoveWatchLater(area, videos, video));
+                            () ->
+                                    confirmRemoveWatchLater(
+                                            pageToken,
+                                            video,
+                                            () -> {
+                                                videos.remove(video);
+                                                area.removeAllViews();
+                                                renderWatchList(area, videos);
+                                            }));
             c.addView(remove);
         }
         all.setOnCheckedChangeListener(
@@ -731,35 +757,81 @@ public final class MainActivity extends Activity implements BiliApp.Listener {
         }
     }
 
-    private void confirmRemoveWatchLater(LinearLayout area, List<Video> videos, Video video) {
+    private void cancelMembership() {
+        if (membershipToken != null) membershipToken.cancel();
+        membershipToken = null;
+        if (membershipArea != null) membershipArea.removeAllViews();
+    }
+
+    private void checkMembership(JSONObject record, LinearLayout area) {
+        if (record == null || app.store.username().isEmpty()) return;
+        JSONObject data = record.optJSONObject("video");
+        if (data == null) return;
+        Video current = Video.from(data);
+        TaskToken token = new TaskToken();
+        membershipToken = token;
+        io.execute(
+                () -> {
+                    try {
+                        List<Video> items =
+                                new BiliApi(new Net(30), app.store.cookie()).watchLater(token);
+                        Video match = BiliApi.watchLaterMatch(current, items);
+                        if (match == null) return;
+                        runOnUiThread(
+                                () -> {
+                                    if (!removalActive(token) || shownRecord != record) return;
+                                    gap(area, 8);
+                                    area.addView(
+                                            button(
+                                                    this,
+                                                    "从稍后再看移除",
+                                                    false,
+                                                    () ->
+                                                            confirmRemoveWatchLater(
+                                                                    token,
+                                                                    match,
+                                                                    area::removeAllViews)));
+                                });
+                    } catch (Exception ignored) {
+                        // Membership is optional. Never offer deletion without a confirmed match.
+                    }
+                });
+    }
+
+    private boolean removalActive(TaskToken token) {
+        return token != null
+                && !token.isCanceled()
+                && !isFinishing()
+                && (token == pageToken || token == membershipToken);
+    }
+
+    private void confirmRemoveWatchLater(TaskToken token, Video video, Runnable onRemoved) {
         new AlertDialog.Builder(this)
                 .setTitle("从稍后再看移除？")
                 .setMessage(video.title)
                 .setNegativeButton("取消", null)
-                .setPositiveButton("移除", (dialog, which) -> removeWatchLater(area, videos, video))
+                .setPositiveButton(
+                        "移除", (dialog, which) -> removeWatchLater(token, video, onRemoved))
                 .show();
     }
 
-    private void removeWatchLater(LinearLayout area, List<Video> videos, Video video) {
-        TaskToken token = pageToken;
-        if (token == null || !pageActive(token)) return;
+    private void removeWatchLater(TaskToken token, Video video, Runnable onRemoved) {
+        if (!removalActive(token)) return;
         io.execute(
                 () -> {
                     try {
                         new BiliApi(new Net(45), app.store.cookie()).removeWatchLater(video, token);
                         runOnUiThread(
                                 () -> {
-                                    if (!pageActive(token)) return;
+                                    if (!removalActive(token)) return;
                                     selected.remove(video.bvid);
-                                    videos.remove(video);
-                                    area.removeAllViews();
-                                    renderWatchList(area, videos);
+                                    onRemoved.run();
                                     toast("已从稍后再看移除");
                                 });
                     } catch (Exception e) {
                         runOnUiThread(
                                 () -> {
-                                    if (pageActive(token)) toast(BiliApp.safeError(e));
+                                    if (removalActive(token)) toast(BiliApp.safeError(e));
                                 });
                     }
                 });
